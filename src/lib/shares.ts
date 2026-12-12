@@ -1,4 +1,4 @@
-﻿import { db } from "./db";
+import { db } from "./db";
 import { z } from "zod";
 
 import {
@@ -94,11 +94,13 @@ export async function createShare(
                 description,
                 access_mode,
                 password_hash,
-                expires_at
+                expires_at,
+                theme_id,
+                landing_config
              )
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
              RETURNING
-                id,
+                id, public_id,
                 title,
                 description,
                 access_mode,
@@ -115,6 +117,8 @@ export async function createShare(
                 input.accessMode,
                 passwordHash,
                 input.expiresAt,
+                (input as any).themeId ?? null,
+                (input as any).landingConfig ?? {},
             ]
         );
 
@@ -244,7 +248,7 @@ export async function changeShareState(
                AND id=$2
                AND deleted_at IS NULL
              RETURNING
-                id,
+                id, public_id,
                 revoked_at,
                 deleted_at,
                 expires_at`,

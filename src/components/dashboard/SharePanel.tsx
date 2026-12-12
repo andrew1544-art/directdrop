@@ -19,6 +19,151 @@ type Share = {
     state: string;
 };
 
+
+/* ─── Create share form (additive) ────────────────────────────── */
+function CreateShareForm({
+  workspaceId,
+  onCreated,
+}: {
+  workspaceId: string;
+  onCreated: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [ok, setOk] = useState<{ publicUrl: string; qr: string } | null>(null);
+
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [exeId, setExeId] = useState("");
+  const [dllId, setDllId] = useState("");
+  const [themeId, setThemeId] = useState("");
+  const [expiry, setExpiry] = useState("7d");
+  const [access, setAccess] = useState<"public" | "password">("public");
+  const [password, setPassword] = useState("");
+
+  const [artifacts, setArtifacts] = useState<Array<{ id: string; filename: string }>>([]);
+  const [themes, setThemes] = useState<Array<{ id: string; name: string }>>([]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [aRes, tRes] = await Promise.all([
+          fetch("/api/artifacts?workspaceId=" + encodeURIComponent(workspaceId), { cache: "no-store" }),
+          fetch("/api/themes?workspaceId=" + encodeURIComponent(workspaceId), { cache: "no-store" }),
+        ]);
+        if (aRes.ok) {
+          const a = await aRes.json();
+          if (active && Array.isArray(a.artifacts)) {
+            setArtifacts(a.artifacts.map((x: any) => ({ id: x.id, filename: x.filename })));
+          }
+        }
+        if (tRes.ok) {
+          const t = await tRes.json();
+          if (active && Array.isArray(t.themes)) {
+            setThemes(t.themes.map((x: any) => ({ id: x.id, name: x.name })));
+          }
+        }
+      } catch { /* ignore */ }
+    })();
+    return () => { active = false; };
+  }, [workspaceId]);
+
+  function expiresAt(): string | null {
+    const now = Date.now();
+    const map: Record<string, number | null> = { "1h": 3600000, "24h": 86400000, "7d": 604800000, "30d": 2592000000, "never": null };
+    const ms = map[expiry];
+    return ms == null ? null : new Date(now + ms).toISOString();
+  }
+
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setErr(""); setOk(null);
+    if (!exeId || !dllId) { setErr("Pick an EXE and a DLL."); return; }
+    setBusy(true);
+    try {
+      const res = await fetch("/api/shares?workspaceId=" + encodeURIComponent(workspaceId), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title, description,
+          artifactIds: [exeId, dllId],
+          themeId: themeId || undefined,
+          accessMode: access,
+          password: access === "password" ? password : undefined,
+          expiresAt: expiresAt(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) { setErr(data.error || "Create failed."); return; }
+      const share = data.share;
+      const publicUrl = (typeof window !== "undefined" ? window.location.origin : "") + "/d/" + share.public_id;
+      const QR = (await import("qrcode")).default;
+      const qr = await QR.toDataURL(publicUrl, { margin: 1, width: 240 });
+      setOk({ publicUrl, qr });
+      setTitle(""); setDescription(""); setExeId(""); setDllId(""); setThemeId(""); setPassword("");
+      onCreated();
+    } catch { setErr("Create failed."); }
+    finally { setBusy(false); }
+  }
+
+  const exeOptions = artifacts.filter(a => a.filename.toLowerCase().endsWith(".exe"));
+  const dllOptions = artifacts.filter(a => a.filename.toLowerCase().endsWith(".dll"));
+
+  return (
+    <section className="space-y-4 rounded-2xl border border-slate-800 bg-slate-950 p-6 text-slate-100">
+      <h2 className="text-xl font-semibold">Create share</h2>
+      <form onSubmit={submit} className="space-y-3">
+        <input className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" placeholder="Title" value={title} onChange={e => setTitle(e.target.value)} required />
+        <textarea className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" placeholder="Description (optional)" value={description} onChange={e => setDescription(e.target.value)} rows={2} />
+        <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={exeId} onChange={e => setExeId(e.target.value)} required>
+          <option value="">— pick EXE —</option>
+          {exeOptions.map(a => <option key={a.id} value={a.id}>{a.filename}</option>)}
+        </select>
+        <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={dllId} onChange={e => setDllId(e.target.value)} required>
+          <option value="">— pick DLL —</option>
+          {dllOptions.map(a => <option key={a.id} value={a.id}>{a.filename}</option>)}
+        </select>
+        <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={themeId} onChange={e => setThemeId(e.target.value)}>
+          <option value="">Theme: default</option>
+          {themes.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+        <div className="grid grid-cols-2 gap-3">
+          <select className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={expiry} onChange={e => setExpiry(e.target.value)}>
+            <option value="1h">Expires: 1 hour</option>
+            <option value="24h">Expires: 24 hours</option>
+            <option value="7d">Expires: 7 days</option>
+            <option value="30d">Expires: 30 days</option>
+            <option value="never">No expiry</option>
+          </select>
+          <select className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={access} onChange={e => setAccess(e.target.value as "public" | "password")}>
+            <option value="public">Access: public</option>
+            <option value="password">Access: password</option>
+          </select>
+        </div>
+        {access === "password" && (
+          <input className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" type="password" placeholder="Share password (min 8 chars)" value={password} onChange={e => setPassword(e.target.value)} required />
+        )}
+        {err && <p className="rounded-lg border border-red-900 bg-red-950 p-3 text-sm text-red-200">{err}</p>}
+        <button type="submit" disabled={busy} className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50">
+          {busy ? "Creating…" : "Create share"}
+        </button>
+      </form>
+      {ok && (
+        <div className="space-y-2 rounded-xl border border-emerald-800 bg-emerald-950/40 p-4 text-sm">
+          <p className="font-semibold text-emerald-200">Share created</p>
+          <div className="flex items-center gap-2">
+            <input readOnly className="w-full rounded border border-slate-700 bg-slate-900 px-3 py-2 text-xs" value={ok.publicUrl} />
+            <button type="button" className="rounded border border-slate-700 px-3 py-2 text-xs" onClick={() => navigator.clipboard?.writeText(ok.publicUrl)}>Copy</button>
+          </div>
+          <a href={ok.publicUrl} target="_blank" rel="noopener noreferrer" className="text-blue-300 underline text-xs">Open landing page</a>
+          <div><img src={ok.qr} alt="QR" className="mt-2 rounded bg-white p-1" width={160} height={160} /></div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function SharePanel({
     workspaceId,
     role,
@@ -151,6 +296,8 @@ export default function SharePanel({
 
     return (
         <section className="space-y-6 rounded-2xl border border-slate-800 bg-slate-950 p-6 text-slate-100">
+            <CreateShareForm workspaceId={workspaceId} onCreated={refresh} />
+
 
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
