@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -225,10 +225,7 @@ export default function SignupForm() {
                     <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-blue-400" />
 
                     <p className="text-xs leading-relaxed text-slate-400">
-                        Company registration is available only
-                        during initial installation. After setup,
-                        this installation will use the login page.
-                        Registration requires an authorized setup session.
+                        First-time company setup. After this, the installation will use the login page.
                     </p>
                 </div>
 
