@@ -1,4 +1,4 @@
-﻿import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { currentUser } from "@/lib/access";
@@ -240,7 +240,8 @@ const result = await quarantineFile(
             artifact: inserted.rows[0],
         });
 
-    } catch {
+    } catch (err) {
+        console.error("UPLOAD_ERROR_DEBUG", err instanceof Error ? { message: err.message, stack: err.stack, name: err.name } : err);
         if (storedKey && storedWorkspace) {
             try {
                 await deletePrivateObject(
@@ -254,7 +255,7 @@ const result = await quarantineFile(
             }
         }
 
-        return reply(500, {
+                    return reply(500, {
             error: "Upload could not be completed.",
         });
     }
