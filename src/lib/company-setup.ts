@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+﻿import { db } from "@/lib/db";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import {
@@ -11,8 +11,7 @@ export const companySetupSchema = z.object({
     username: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9_.-]{2,59}$/),
     email: z.string().trim().email().max(254),
     password: z.string().min(14).max(72),
-    confirmPassword: z.string().max(72),
-    setupKey: z.string().min(32).max(256)
+    confirmPassword: z.string().max(72)
 }).strict().superRefine((value,ctx)=>{
     if (value.password !== value.confirmPassword) {
         ctx.addIssue({
@@ -40,21 +39,6 @@ export class SetupError extends Error {
     }
 }
 
-function validSetupKey(value:string):boolean {
-    const configured=process.env.COMPANY_SETUP_KEY;
-
-    if (!configured || configured.length<32) {
-        return false;
-    }
-
-    const digest=(input:string)=>
-        createHash("sha256").update(input).digest();
-
-    return timingSafeEqual(
-        digest(value),
-        digest(configured)
-    );
-}
 
 export async function companySetupStatus() {
     const result=await db.query(`
@@ -86,13 +70,6 @@ export async function registerCompany(input:unknown) {
     }
 
     const value=parsed.data;
-
-    if (!validSetupKey(value.setupKey)) {
-        throw new SetupError(
-            403,
-            "Invalid installation setup key."
-        );
-    }
 
     const hash=await bcrypt.hash(value.password,12);
     const client=await db.connect();

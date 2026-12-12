@@ -1,9 +1,4 @@
-import { cookies } from "next/headers";
-import {
-    SETUP_COOKIE,
-    verifySetupSession
-} from "@/lib/setup-session";
-
+﻿
 import { allowSetupAttempt } from "@/lib/setup-rate-limit";
 import { NextResponse } from "next/server";
 import {
@@ -144,41 +139,9 @@ export async function POST(request:Request) {
             });
         }
 
-        const cookieStore=await cookies();
-
-        if (!verifySetupSession(
-            cookieStore.get(SETUP_COOKIE)?.value
-        )) {
-            return reply(403,{
-                error:"Private setup authorization required."
-            });
-        }
-
-        if (
-            !input ||
-            typeof input!=="object" ||
-            Array.isArray(input) ||
-            "setupKey" in input
-        ) {
-            return reply(400,{
-                error:"Invalid registration details."
-            });
-        }
-
-        const result=await registerCompany({
-            ...input,
-            setupKey:process.env.COMPANY_SETUP_KEY
-        });
+        const result=await registerCompany(input);
 
         const response=reply(201,result);
-
-        response.cookies.set(SETUP_COOKIE,"",{
-            httpOnly:true,
-            secure:new URL(configured).protocol==="https:",
-            sameSite:"strict",
-            path:"/",
-            maxAge:0
-        });
 
         return response;
 

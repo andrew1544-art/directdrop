@@ -1,9 +1,4 @@
-import { cookies } from "next/headers";
-import {
-    SETUP_COOKIE,
-    verifySetupSession
-} from "@/lib/setup-session";
-
+﻿
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
@@ -36,14 +31,6 @@ async function SignupContent() {
 
     if (completed) {
         redirect("/login");
-    }
-
-    const cookieStore=await cookies();
-
-    if (!verifySetupSession(
-        cookieStore.get(SETUP_COOKIE)?.value
-    )) {
-        redirect("/setup/authorize");
     }
 
     return <SignupForm />;
