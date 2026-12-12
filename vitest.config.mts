@@ -12,6 +12,7 @@ export default defineConfig({
     setupFiles: ["./vitest.setup.ts"],
     testTimeout: 20000,
     pool: "forks",
-    poolOptions: { forks: { singleFork: true } },
+
   },
 });
+
