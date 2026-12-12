@@ -1,4 +1,4 @@
-import { db } from "./db";
+﻿import { db } from "./db";
 import { z } from "zod";
 
 import {
@@ -60,14 +60,19 @@ export async function createShare(
         }
 
         const artifacts = await client.query(
-            `SELECT id
-             FROM artifacts
-             WHERE workspace_id=$1
-               AND id=ANY($2::uuid[])
-               AND scan_status='clean'
-               AND signature_status='verified'
-               AND distribution_status='approved'
-             FOR SHARE`,
+            `SELECT a.id
+             FROM artifacts a
+             JOIN workspaces w ON w.id = a.workspace_id
+             WHERE a.workspace_id=$1
+               AND a.id=ANY($2::uuid[])
+               AND a.scan_status='clean'
+               AND a.distribution_status='approved'
+               AND (
+                    a.signature_status='verified'
+                    OR (w.self_distribution_allowed
+                        AND a.signature_status IN ('unsigned','pending'))
+               )
+             FOR SHARE OF a`,
             [workspaceId,input.artifactIds]
         );
 

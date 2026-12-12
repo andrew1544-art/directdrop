@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+﻿import { describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 
 import { quarantineFile } from "./quarantine";
@@ -9,7 +9,7 @@ import {
 } from "./storage";
 
 describe("quarantine service", () => {
-    it("stores and scans a harmless file without approving it", async () => {
+    it("stores and scans a harmless file and approves it on clean scan", async () => {
         const workspace = randomUUID();
         const data = Buffer.from("Direct Drop acceptance document");
 
@@ -22,7 +22,7 @@ describe("quarantine service", () => {
         try {
             expect(result.scanStatus).toBe("clean");
             expect(result.signatureStatus).toBe("pending");
-            expect(result.distributionStatus).toBe("quarantined");
+            expect(result.distributionStatus).toBe("approved");
             expect(result.sha256).toBe(sha256(data));
 
             const stored = await readPrivateObject(

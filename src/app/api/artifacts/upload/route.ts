@@ -1,5 +1,4 @@
-import { validatePlainText } from "@/lib/text-validation";
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { currentUser } from "@/lib/access";
@@ -79,7 +78,10 @@ export async function POST(request: Request) {
         }
 
         // Conservative local HTTP request limit.
-        const requestLimit = 4 * 1024 * 1024;
+        const configuredLimit = Number(process.env.MAX_UPLOAD_BYTES || "104857600");
+        const requestLimit = Number.isSafeInteger(configuredLimit) && configuredLimit > 0 && configuredLimit <= 104857600
+            ? configuredLimit
+            : 104857600;
 
         const length = Number(
             request.headers.get("content-length")
@@ -155,37 +157,21 @@ export async function POST(request: Request) {
             return reply(400, {
                 error: "Invalid filename or file size.",
             });
+        } function contentTypeFor(name: string): string {
+            const lower = name.toLowerCase();
+            if (lower.endsWith(".exe") || lower.endsWith(".dll") ||
+                lower.endsWith(".msi") || lower.endsWith(".msix")) {
+                return "application/vnd.microsoft.portable-executable";
+            }
+            if (lower.endsWith(".zip")) return "application/zip";
+            if (lower.endsWith(".pdf")) return "application/pdf";
+            return "text/plain";
         }
-
-        // Initial API acceptance is restricted to
-        // harmless document fixtures.
-        if (!file.name.toLowerCase().endsWith(".txt")) {
-            return reply(415, {
-                error: "This upload stage accepts text files only.",
-            });
-        }
-
-        try {
-            validatePlainText(
-                new Uint8Array(await file.arrayBuffer())
-            );
-        } catch {
-            return Response.json(
-                {error:"A valid UTF-8 text document is required."},
-                {
-                    status:400,
-                    headers:{
-                        "Cache-Control":"private, no-store",
-                        "X-Content-Type-Options":"nosniff"
-                    }
-                }
-            );
-        }
-
-        const result = await quarantineFile(
+const result = await quarantineFile(
             workspace.data,
             file.name,
-            new Uint8Array(await file.arrayBuffer())
+            new Uint8Array(await file.arrayBuffer()),
+            contentTypeFor(file.name)
         );
 
         storedKey = result.objectKey;
@@ -226,7 +212,7 @@ export async function POST(request: Request) {
                 user.id,
                 result.filename,
                 result.objectKey,
-                result.contentType,
+                contentTypeFor(file.name),
                 result.sizeBytes,
                 result.sha256,
                 result.signatureStatus,

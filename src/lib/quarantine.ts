@@ -1,4 +1,4 @@
-import { inspectFile } from "./file-validation";
+﻿import { inspectFile } from "./file-validation";
 import {
     storageKey,
     putPrivateObject,
@@ -12,9 +12,10 @@ import { scanBuffer } from "./malware-scanner";
 export async function quarantineFile(
     workspaceId: string,
     filename: string,
-    data: Uint8Array
+    data: Uint8Array,
+    contentType: string = "application/octet-stream"
 ) {
-    const metadata = inspectFile(filename, data);
+    const metadata = inspectFile(filename, data, contentType);
     const key = storageKey(workspaceId);
 
     await putPrivateObject(workspaceId, key, data);
@@ -34,15 +35,24 @@ export async function quarantineFile(
 
         const scan = await scanBuffer(stored);
 
+        const signatureStatus =
+            metadata.extension === ".exe" || metadata.extension === ".dll"
+                ? "unsigned" as const
+                : "pending" as const;
+
+        const distributionStatus =
+            scan.status === "infected"
+                ? "blocked" as const
+                : scan.status === "clean"
+                    ? "approved" as const
+                    : "quarantined" as const;
+
         return {
             ...metadata,
             objectKey: key,
             scanStatus: scan.status,
-            signatureStatus: "pending" as const,
-            distributionStatus:
-                scan.status === "infected"
-                    ? "blocked" as const
-                    : "quarantined" as const,
+            signatureStatus,
+            distributionStatus,
         };
 
     } catch (error) {

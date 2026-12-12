@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+﻿import { createHash } from "node:crypto";
 
 export const supportedExtensions = [
     ".exe",
@@ -73,7 +73,8 @@ export function validateSize(size: number) {
 
 export function inspectFile(
     filename: string,
-    data: Uint8Array
+    data: Uint8Array,
+    contentType: string = "application/octet-stream"
 ) {
     const name = validateFilename(filename);
 
@@ -83,7 +84,7 @@ export function inspectFile(
         ...name,
         sizeBytes: data.byteLength,
         sha256: createHash("sha256").update(data).digest("hex"),
-        contentType: "application/octet-stream",
+        contentType,
         scanStatus: "pending",
         signatureStatus: "pending",
         distributionStatus: "quarantined",

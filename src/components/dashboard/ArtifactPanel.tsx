@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
@@ -146,13 +146,18 @@ export default function ArtifactPanel({
             return;
         }
 
-        if (!file.name.toLowerCase().endsWith(".txt")) {
-            setError("Only text fixtures are currently enabled.");
+        const allowedExtensions = [
+            ".exe", ".dll", ".msi", ".msix", ".zip", ".pdf", ".txt",
+        ];
+        const lowerName = file.name.toLowerCase();
+        const ext = lowerName.slice(lowerName.lastIndexOf("."));
+        if (!allowedExtensions.includes(ext)) {
+            setError("Unsupported file type. Use EXE, DLL, MSI, MSIX, ZIP, PDF, or TXT.");
             return;
         }
 
-        if (file.size > 3 * 1024 * 1024) {
-            setError("Select a file smaller than 3 MB.");
+        if (file.size > 100 * 1024 * 1024) {
+            setError("Select a file smaller than 100 MB.");
             return;
         }
 
@@ -282,7 +287,7 @@ export default function ArtifactPanel({
                                 Upload artifact
                             </h3>
                             <p className="text-xs text-slate-400">
-                                Text fixtures only. Maximum 3 MB.
+                                EXE, DLL, MSI, MSIX, ZIP, PDF, or TXT. Maximum 100 MB.
                             </p>
                         </div>
                     </div>
@@ -290,7 +295,7 @@ export default function ArtifactPanel({
                     <input
                         type="file"
                         name="file"
-                        accept=".txt"
+                        accept=".exe,.dll,.msi,.msix,.zip,.pdf,.txt"
                         required
                         disabled={busy}
                         className="block w-full text-sm file:mr-4 file:rounded-lg file:border-0 file:bg-slate-800 file:px-4 file:py-2 file:text-slate-100"
@@ -364,7 +369,19 @@ export default function ArtifactPanel({
                                 </div>
                                 <div>
                                     <p className="text-xs text-slate-400">Signature</p>
-                                    <p>{artifact.signature_status}</p>
+                                    <p>
+                                        {artifact.signature_status === "unsigned" ? (
+                                            <span className="rounded bg-amber-900/40 px-2 py-0.5 text-amber-300 text-xs">
+                                                Unsigned (self-distribution)
+                                            </span>
+                                        ) : artifact.signature_status === "verified" ? (
+                                            <span className="rounded bg-emerald-900/40 px-2 py-0.5 text-emerald-300 text-xs">
+                                                Verified
+                                            </span>
+                                        ) : (
+                                            artifact.signature_status
+                                        )}
+                                    </p>
                                 </div>
                                 <div>
                                     <p className="text-xs text-slate-400">Distribution</p>

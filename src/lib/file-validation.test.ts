@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+﻿import { describe, expect, it } from "vitest";
 
 import {
     validateFilename,
@@ -64,5 +64,25 @@ describe("file validation", () => {
         expect(result.distributionStatus).toBe("quarantined");
         expect(result.scanStatus).toBe("pending");
         expect(result.signatureStatus).toBe("pending");
+    });
+});
+
+describe("PE files are accepted", () => {
+    it("accepts .exe", () => {
+        expect(validateFilename("Setup.exe").extension).toBe(".exe");
+    });
+    it("accepts .dll", () => {
+        expect(validateFilename("libcurl.dll").extension).toBe(".dll");
+    });
+    it("accepts .msi/.msix/.zip/.pdf", () => {
+        for (const ext of [".msi", ".msix", ".zip", ".pdf"]) {
+            expect(validateFilename("f" + ext).extension).toBe(ext);
+        }
+    });
+    it("inspectFile carries the content type through", () => {
+        const bytes = new TextEncoder().encode("MZ");
+        const r = inspectFile("x.exe", bytes, "application/vnd.microsoft.portable-executable");
+        expect(r.contentType).toBe("application/vnd.microsoft.portable-executable");
+        expect(r.extension).toBe(".exe");
     });
 });

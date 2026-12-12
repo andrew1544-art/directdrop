@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+﻿import { describe, expect, it } from "vitest";
 import { evaluateApproval } from "./approval-policy";
 
 describe("artifact approval decision policy", () => {
@@ -126,5 +126,44 @@ describe("artifact approval decision policy", () => {
 
         expect(result.eligible).toBe(false);
         expect(result.reasons).toHaveLength(3);
+    });
+});
+import { evaluateSelfDistributionApproval } from "./approval-policy";
+
+describe("evaluateSelfDistributionApproval", () => {
+    it("approves unsigned EXE/DLL when integrity+scan clean", () => {
+        expect(evaluateSelfDistributionApproval({
+            integrity: "verified",
+            scan: "clean",
+            reviewAuthorized: true,
+            evidenceCurrent: true,
+        })).toMatchObject({ eligible: true, disposition: "eligible" });
+    });
+
+    it("blocks on infected scan", () => {
+        expect(evaluateSelfDistributionApproval({
+            integrity: "verified",
+            scan: "infected",
+            reviewAuthorized: true,
+            evidenceCurrent: true,
+        })).toMatchObject({ eligible: false, disposition: "blocked" });
+    });
+
+    it("quarantines on integrity mismatch", () => {
+        expect(evaluateSelfDistributionApproval({
+            integrity: "mismatch",
+            scan: "clean",
+            reviewAuthorized: true,
+            evidenceCurrent: true,
+        })).toMatchObject({ eligible: false, disposition: "blocked" });
+    });
+
+    it("rejects when review not authorized", () => {
+        expect(evaluateSelfDistributionApproval({
+            integrity: "verified",
+            scan: "clean",
+            reviewAuthorized: false,
+            evidenceCurrent: true,
+        })).toMatchObject({ eligible: false, disposition: "quarantined" });
     });
 });

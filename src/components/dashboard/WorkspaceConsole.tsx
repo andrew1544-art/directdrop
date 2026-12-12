@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 
@@ -246,8 +246,8 @@ export default function WorkspaceConsole({
                         ["Scanner database freshness","Implemented"],
                         ["SHA-256 integrity verification","Implemented"],
                         ["Workspace authorization","Implemented"],
-                        ["Publisher verification","Pending"],
-                        ["Public distribution","Not enabled"],
+                        ["Publisher verification","Optional (self-distribution)"],
+                        ["Public distribution","Enabled (self-distribution, clean-scan)"],
                     ].map(([name,status]) => (
                         <div
                             key={name}
