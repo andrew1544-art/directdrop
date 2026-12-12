@@ -1,0 +1,97 @@
+import sanitizeHtml from "sanitize-html";
+import { z } from "zod";
+import { createHash } from "node:crypto";
+
+export const MAX_TEMPLATE_BYTES = 262144;
+
+export const templateInputSchema = z.object({
+    name:z.string().trim().min(1).max(100),
+    filename:z.string().trim().min(1).max(180)
+        .regex(/^[a-zA-Z0-9][a-zA-Z0-9_. -]*\.html?$/i),
+    html:z.string().min(1).max(MAX_TEMPLATE_BYTES),
+}).strict();
+
+const allowedTags = [
+    "main","header","footer","section","article",
+    "aside","div","span",
+    "h1","h2","h3","h4","h5","h6",
+    "p","strong","em","b","i","small",
+    "ul","ol","li","br","hr",
+    "blockquote","figure","figcaption",
+    "table","thead","tbody","tr","th","td",
+];
+
+const allowedStyles = {
+    "*":{
+        "color":[/^#[0-9a-fA-F]{6}$/],
+        "background-color":[/^#[0-9a-fA-F]{6}$/],
+        "text-align":[/^(left|center|right)$/],
+        "font-size":[/^(?:[1-9]|[1-5][0-9]|6[0-4])px$/],
+        "font-weight":[/^(normal|bold|[1-9]00)$/],
+        "border-radius":[/^(?:[0-9]|[1-3][0-9]|40)px$/],
+        "padding":[/^(?:[0-9]|[1-5][0-9]|60)px$/],
+        "margin":[/^(?:[0-9]|[1-5][0-9]|60)px$/],
+    },
+};
+
+export function importTemplate(rawInput: unknown) {
+    const input = templateInputSchema.parse(rawInput);
+
+    if (
+        Buffer.byteLength(input.html,"utf8")
+            > MAX_TEMPLATE_BYTES
+    ) {
+        throw new Error("Template exceeds size limit.");
+    }
+
+    const html = sanitizeHtml(input.html,{
+        allowedTags,
+
+        allowedAttributes:{
+            "*":["style"],
+        },
+
+        allowedStyles,
+
+        allowedSchemes:[],
+        allowProtocolRelative:false,
+
+        disallowedTagsMode:"discard",
+
+        nonTextTags:[
+            "script",
+            "style",
+            "textarea",
+            "option",
+            "noscript",
+            "iframe",
+            "object",
+            "embed",
+            "svg",
+            "math",
+            "template",
+        ],
+
+        parseStyleAttributes:true,
+        nestingLimit:20,
+    }).trim();
+
+    if (!html || !html.replace(/<[^>]*>/g,"").trim()) {
+        throw new Error(
+            "Template contains no supported visible content."
+        );
+    }
+
+    return {
+        name:input.name,
+        filename:input.filename,
+        html,
+        sha256:createHash("sha256")
+            .update(html,"utf8")
+            .digest("hex"),
+        sizeBytes:Buffer.byteLength(html,"utf8"),
+        sanitized:html !== input.html.trim(),
+        format:"sanitized-html" as const,
+        status:"draft" as const,
+    };
+}

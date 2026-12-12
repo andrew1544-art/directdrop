@@ -39,3 +39,20 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Direct Drop secrets
+.env*
+!.env.example
+
+# Local credentials and temporary files
+.env*
+!.env.example
+*.backup-*
+*.bak
+*.log
+*-failure.png
+node_modules/
+.next/
+coverage/
+playwright-report/
+test-results/

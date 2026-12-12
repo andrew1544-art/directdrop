@@ -1,0 +1,403 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
+
+import {
+    Upload,
+    RefreshCw,
+    ShieldCheck,
+    FileText,
+} from "lucide-react";
+
+type Artifact = {
+    id: string;
+    filename: string;
+    size_bytes: string | number;
+    sha256: string;
+    scan_status: string;
+    signature_status: string;
+    distribution_status: string;
+    created_at: string;
+};
+
+type Verification = {
+    integrity: string;
+    detail: string;
+    publisherVerification: string;
+};
+
+export default function ArtifactPanel({
+    workspaceId,
+    role,
+}: {
+    workspaceId: string;
+    role: string;
+}) {
+    const [artifacts, setArtifacts] = useState<Artifact[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+    const [notice, setNotice] = useState("");
+
+    const [results, setResults] = useState<
+        Record<string, Verification>
+    >({});
+
+    const canManage =
+        role === "owner" || role === "admin";
+
+    const query =
+        "?workspaceId=" + encodeURIComponent(workspaceId);
+
+    const refresh = useCallback(async () => {
+        setLoading(true);
+        setError("");
+
+        try {
+            const response = await fetch(
+                "/api/artifacts" + query,
+                { cache: "no-store" }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(
+                    result.error || "Inventory request failed."
+                );
+            }
+
+            setArtifacts(result.artifacts);
+        } catch (error) {
+            setError(
+                error instanceof Error
+                    ? error.message
+                    : "Inventory request failed."
+            );
+        } finally {
+            setLoading(false);
+        }
+    }, [query]);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        let active = true;
+
+        async function loadInventory() {
+            try {
+                const response = await fetch(
+                    "/api/artifacts" + query,
+                    {
+                        cache: "no-store",
+                        signal: controller.signal,
+                    }
+                );
+
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(
+                        result.error || "Inventory request failed."
+                    );
+                }
+
+                if (active) {
+                    setArtifacts(result.artifacts);
+                    setError("");
+                }
+            } catch (error) {
+                if (active && !controller.signal.aborted) {
+                    setError(
+                        error instanceof Error
+                            ? error.message
+                            : "Inventory request failed."
+                    );
+                }
+            } finally {
+                if (active) {
+                    setLoading(false);
+                }
+            }
+        }
+
+        void loadInventory();
+
+        return () => {
+            active = false;
+            controller.abort();
+        };
+    }, [query]);
+
+    async function upload(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+
+        if (!canManage || busy) return;
+
+        const form = event.currentTarget;
+        const data = new FormData(form);
+        const file = data.get("file");
+
+        setError("");
+        setNotice("");
+
+        if (!(file instanceof File) || !file.size) {
+            setError("Select a file first.");
+            return;
+        }
+
+        if (!file.name.toLowerCase().endsWith(".txt")) {
+            setError("Only text fixtures are currently enabled.");
+            return;
+        }
+
+        if (file.size > 3 * 1024 * 1024) {
+            setError("Select a file smaller than 3 MB.");
+            return;
+        }
+
+        setBusy(true);
+
+        try {
+            const response = await fetch(
+                "/api/artifacts/upload" + query,
+                {
+                    method: "POST",
+                    body: data,
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(
+                    result.error || "Upload failed."
+                );
+            }
+
+            form.reset();
+
+            setNotice(
+                "File uploaded. Scan status: " +
+                result.artifact.scan_status +
+                ". Distribution status: " +
+                result.artifact.distribution_status + "."
+            );
+
+            await refresh();
+
+        } catch (error) {
+            setError(
+                error instanceof Error
+                    ? error.message
+                    : "Upload failed."
+            );
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    async function verify(artifactId: string) {
+        if (!canManage || busy) return;
+
+        setBusy(true);
+        setError("");
+        setNotice("");
+
+        setResults(previous => {
+            const next = { ...previous };
+            delete next[artifactId];
+            return next;
+        });
+
+        try {
+            const response = await fetch(
+                "/api/artifacts/verify" + query,
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({ artifactId }),
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(
+                    result.error || "Verification failed."
+                );
+            }
+
+            setResults(previous => ({
+                ...previous,
+                [artifactId]: result,
+            }));
+
+        } catch (error) {
+            setError(
+                error instanceof Error
+                    ? error.message
+                    : "Verification failed."
+            );
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    return (
+        <section className="space-y-6 rounded-2xl border border-slate-800 bg-slate-950 p-6 text-slate-100">
+
+            <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                    <h2 className="text-xl font-semibold">
+                        Artifact library
+                    </h2>
+                    <p className="mt-1 text-sm text-slate-400">
+                        Private storage, scanning and verification.
+                    </p>
+                </div>
+
+                <button
+                    type="button"
+                    onClick={() => void refresh()}
+                    disabled={loading || busy}
+                    className="flex items-center gap-2 rounded-lg border border-slate-700 px-4 py-2 text-sm disabled:opacity-50"
+                >
+                    <RefreshCw size={16} />
+                    Refresh
+                </button>
+            </div>
+
+            {canManage && (
+                <form
+                    onSubmit={upload}
+                    className="space-y-4 rounded-xl border border-dashed border-slate-700 p-5"
+                >
+                    <div className="flex items-center gap-3">
+                        <Upload size={22} />
+                        <div>
+                            <h3 className="font-medium">
+                                Upload artifact
+                            </h3>
+                            <p className="text-xs text-slate-400">
+                                Text fixtures only. Maximum 3 MB.
+                            </p>
+                        </div>
+                    </div>
+
+                    <input
+                        type="file"
+                        name="file"
+                        accept=".txt"
+                        required
+                        disabled={busy}
+                        className="block w-full text-sm file:mr-4 file:rounded-lg file:border-0 file:bg-slate-800 file:px-4 file:py-2 file:text-slate-100"
+                    />
+
+                    <button
+                        type="submit"
+                        disabled={busy}
+                        className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+                    >
+                        {busy ? "Processing..." : "Upload and scan"}
+                    </button>
+                </form>
+            )}
+
+            {error && (
+                <p role="alert" className="rounded-lg border border-red-900 bg-red-950 p-3 text-sm text-red-200">
+                    {error}
+                </p>
+            )}
+
+            {notice && (
+                <p role="status" className="rounded-lg border border-slate-700 p-3 text-sm">
+                    {notice}
+                </p>
+            )}
+
+            {loading ? (
+                <p className="text-sm text-slate-400">
+                    Loading artifacts...
+                </p>
+            ) : artifacts.length === 0 ? (
+                <div className="rounded-xl border border-slate-800 p-10 text-center">
+                    <FileText className="mx-auto mb-3 text-slate-500" size={32} />
+                    <p>No artifacts uploaded yet.</p>
+                </div>
+            ) : (
+                <div className="space-y-3">
+                    {artifacts.map(artifact => (
+                        <article
+                            key={artifact.id}
+                            className="space-y-3 rounded-xl border border-slate-800 bg-slate-900 p-4"
+                        >
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div className="min-w-0">
+                                    <p className="break-all font-medium">
+                                        {artifact.filename}
+                                    </p>
+                                    <p className="text-xs text-slate-400">
+                                        {Number(artifact.size_bytes).toLocaleString()} bytes
+                                    </p>
+                                </div>
+
+                                {canManage && (
+                                    <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() => void verify(artifact.id)}
+                                        className="flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-sm disabled:opacity-50"
+                                    >
+                                        <ShieldCheck size={16} />
+                                        Verify integrity
+                                    </button>
+                                )}
+                            </div>
+
+                            <div className="grid gap-3 text-sm sm:grid-cols-3">
+                                <div>
+                                    <p className="text-xs text-slate-400">Malware scan</p>
+                                    <p>{artifact.scan_status}</p>
+                                </div>
+                                <div>
+                                    <p className="text-xs text-slate-400">Signature</p>
+                                    <p>{artifact.signature_status}</p>
+                                </div>
+                                <div>
+                                    <p className="text-xs text-slate-400">Distribution</p>
+                                    <p>{artifact.distribution_status}</p>
+                                </div>
+                            </div>
+
+                            <details className="text-xs text-slate-400">
+                                <summary className="cursor-pointer">
+                                    SHA-256 fingerprint
+                                </summary>
+                                <p className="mt-2 break-all font-mono">
+                                    {artifact.sha256}
+                                </p>
+                            </details>
+
+                            {results[artifact.id] && (
+                                <div className="rounded-lg border border-slate-700 p-3 text-sm">
+                                    <p>
+                                        Integrity: {results[artifact.id].integrity}
+                                    </p>
+                                    <p className="mt-1 text-slate-400">
+                                        {results[artifact.id].detail}
+                                    </p>
+                                    <p className="mt-1 text-xs text-slate-400">
+                                        Publisher verification: not evaluated
+                                    </p>
+                                </div>
+                            )}
+                        </article>
+                    ))}
+                </div>
+            )}
+        </section>
+    );
+}

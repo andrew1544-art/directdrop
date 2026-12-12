@@ -1,0 +1,4 @@
+services:
+  clamav:
+    volumes:
+      - ./infrastructure/clamav/clamd.conf:/etc/clamav/clamd.conf:ro

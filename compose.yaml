@@ -1,0 +1,44 @@
+name: directdrop
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file:
+      - .env.docker
+    ports:
+      - "127.0.0.1:56000:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U directdrop -d directdrop"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  minio:
+    image: directdrop-minio:local
+    pull_policy: never
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    env_file:
+      - .env.docker
+    ports:
+      - "127.0.0.1:19500:9000"
+      - "127.0.0.1:19501:9001"
+    volumes:
+      - object_data:/data
+
+  clamav:
+    image: directdrop-clamav:local
+    pull_policy: never
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:19310:3310"
+    volumes:
+      - scanner_data:/var/lib/clamav
+
+volumes:
+  postgres_data:
+  object_data:
+  scanner_data:
