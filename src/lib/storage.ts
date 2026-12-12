@@ -30,7 +30,7 @@ const envSchema = z.object({
 
 // DB config is cached for 60s so a dashboard change takes effect without a
 // process restart, but the hot path (uploads/downloads) doesn't hammer the DB.
-// Env config never uses this cache — it's cheap and always authoritative.
+// Env config never uses this cache â€” it's cheap and always authoritative.
 const DB_CACHE_TTL_MS = 60_000;
 let cachedDbConfig: { value: ResolvedConfig; expiresAt: number } | null = null;
 
@@ -88,6 +88,12 @@ async function fromDb(): Promise<ResolvedConfig | null> {
     }
 }
 
+/** Clears the cached DB-sourced storage config. Called by the admin
+ *  storage API after a successful save so the change takes effect
+ *  immediately instead of waiting for the 60s TTL. */
+export function resetStorageConfigCache(): void {
+    cachedDbConfig = null;
+}
 async function configuration(): Promise<ResolvedConfig> {
     const env = fromEnv();
     if (env) return env;
@@ -114,7 +120,7 @@ async function client() {
     return { s3, config };
 }
 
-// ── unchanged public helpers ──────────────────────────────────────────────
+// â”€â”€ unchanged public helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export function storageKey(workspaceId: string) {
     const id = uuid.parse(workspaceId);
@@ -134,7 +140,7 @@ export function sha256(data: Uint8Array) {
     return createHash("sha256").update(data).digest("hex");
 }
 
-// ── public S3 operations (bodies only changed: await client(), config.bucket) ──
+// â”€â”€ public S3 operations (bodies only changed: await client(), config.bucket) â”€â”€
 
 export async function putPrivateObject(
     workspaceId: string,

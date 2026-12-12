@@ -1,6 +1,7 @@
 import { defineConfig } from "vitest/config";
 import { config } from "dotenv";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // Load .env.local explicitly. `override: true` makes it win over anything
 // the shell inherited (empty vars, etc.). Runs at config-eval time, BEFORE
@@ -8,6 +9,14 @@ import { resolve } from "node:path";
 config({ path: resolve(process.cwd(), ".env.local"), override: true });
 
 export default defineConfig({
+  resolve: {
+    alias: {
+      // Mirror tsconfig.json "paths": { "@/*": ["./src/*"] }. Vitest does
+      // not read tsconfig paths, so without this, tests cannot import via
+      // "@/..." — Next.js handles it at build time, Vitest needs it here.
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
+    },
+  },
   test: {
     setupFiles: ["./vitest.setup.ts"],
     testTimeout: 20000,
