@@ -3,7 +3,7 @@ const crypto = require("node:crypto");
 const { Client } = require("pg");
 const bcrypt = require("bcryptjs");
 
-const base = "http://localhost:3017";
+const base = "http://127.0.0.1:3017";
 
 class BrowserSession {
     constructor() {

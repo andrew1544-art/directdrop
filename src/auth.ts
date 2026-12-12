@@ -5,7 +5,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 
 const credentialsSchema = z.object({
-    email: z.string().trim().email().max(254),
+    email: z.string().trim().min(3).max(254),
     password: z.string().min(1).max(72),
 });
 
@@ -20,7 +20,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     providers: [
         Credentials({
             credentials: {
-                email: { label: "Email", type: "email" },
+                email: { label: "Username or email", type: "text" },
                 password: { label: "Password", type: "password" },
             },
             async authorize(credentials) {
@@ -36,7 +36,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
                 const result = await db.query(
                     `SELECT id,email,display_name,password_hash,disabled
-                     FROM users WHERE email=$1 LIMIT 1`,
+                     FROM users WHERE email=$1 OR username=$1 LIMIT 1`,
                     [email]
                 );
 
