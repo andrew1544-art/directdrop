@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { allowPublicRequest, clientIp, rateLimitedResponse } from "@/lib/public-rate-limit";
 import { getPublicShare, publicShareState, PublicShareError } from "@/lib/public-shares";
 
 export async function GET(
@@ -6,6 +7,10 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    {
+      const limit = allowPublicRequest(clientIp(_request), "metadata");
+      if (!limit.allowed) return rateLimitedResponse(limit.retryAfterSeconds);
+    }
     const { id } = await params;
     const share = await getPublicShare(id);
     const state = publicShareState(share);

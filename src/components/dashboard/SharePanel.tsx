@@ -20,7 +20,7 @@ type Share = {
 };
 
 
-/* ─── Create share form (additive) ────────────────────────────── */
+/* â”€â”€â”€ Create share form (additive) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function CreateShareForm({
   workspaceId,
   onCreated,
@@ -38,8 +38,7 @@ function CreateShareForm({
   const [dllId, setDllId] = useState("");
   const [themeId, setThemeId] = useState("");
   const [expiry, setExpiry] = useState("7d");
-  const [access, setAccess] = useState<"public" | "password">("public");
-  const [password, setPassword] = useState("");
+  const [access, setAccess] = useState<"public">("public");
 
   const [artifacts, setArtifacts] = useState<Array<{ id: string; filename: string }>>([]);
   const [themes, setThemes] = useState<Array<{ id: string; name: string }>>([]);
@@ -90,7 +89,6 @@ function CreateShareForm({
           artifactIds: [exeId, dllId],
           themeId: themeId || undefined,
           accessMode: access,
-          password: access === "password" ? password : undefined,
           expiresAt: expiresAt(),
         }),
       });
@@ -101,7 +99,7 @@ function CreateShareForm({
       const QR = (await import("qrcode")).default;
       const qr = await QR.toDataURL(publicUrl, { margin: 1, width: 240 });
       setOk({ publicUrl, qr });
-      setTitle(""); setDescription(""); setExeId(""); setDllId(""); setThemeId(""); setPassword("");
+      setTitle(""); setDescription(""); setExeId(""); setDllId(""); setThemeId("");
       onCreated();
     } catch { setErr("Create failed."); }
     finally { setBusy(false); }
@@ -117,11 +115,11 @@ function CreateShareForm({
         <input className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" placeholder="Title" value={title} onChange={e => setTitle(e.target.value)} required />
         <textarea className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" placeholder="Description (optional)" value={description} onChange={e => setDescription(e.target.value)} rows={2} />
         <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={exeId} onChange={e => setExeId(e.target.value)} required>
-          <option value="">— pick EXE —</option>
+          <option value="">â€” pick EXE â€”</option>
           {exeOptions.map(a => <option key={a.id} value={a.id}>{a.filename}</option>)}
         </select>
         <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={dllId} onChange={e => setDllId(e.target.value)} required>
-          <option value="">— pick DLL —</option>
+          <option value="">â€” pick DLL â€”</option>
           {dllOptions.map(a => <option key={a.id} value={a.id}>{a.filename}</option>)}
         </select>
         <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={themeId} onChange={e => setThemeId(e.target.value)}>
@@ -136,17 +134,13 @@ function CreateShareForm({
             <option value="30d">Expires: 30 days</option>
             <option value="never">No expiry</option>
           </select>
-          <select className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={access} onChange={e => setAccess(e.target.value as "public" | "password")}>
+          <select className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={access} onChange={e => setAccess(e.target.value as "public")}>
             <option value="public">Access: public</option>
-            <option value="password">Access: password</option>
           </select>
         </div>
-        {access === "password" && (
-          <input className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" type="password" placeholder="Share password (min 8 chars)" value={password} onChange={e => setPassword(e.target.value)} required />
-        )}
         {err && <p className="rounded-lg border border-red-900 bg-red-950 p-3 text-sm text-red-200">{err}</p>}
         <button type="submit" disabled={busy} className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50">
-          {busy ? "Creating…" : "Create share"}
+          {busy ? "Creatingâ€¦" : "Create share"}
         </button>
       </form>
       {ok && (

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { readPrivateObject } from "@/lib/storage";
 import { getPublicShare, publicShareState, PublicShareError } from "@/lib/public-shares";
+import { allowPublicRequest, clientIp, rateLimitedResponse } from "@/lib/public-rate-limit";
 
 const PE_CONTENT_TYPE = "application/vnd.microsoft.portable-executable";
 
@@ -23,6 +24,19 @@ export async function GET(
       return NextResponse.json({ state }, { status: state === "not_found" ? 404 : 410 });
     }
 
+    // Hard rate limit on the download API (protects S3 + DB).
+    {
+      const limit = allowPublicRequest(clientIp(request), "download");
+      if (!limit.allowed) return rateLimitedResponse(limit.retryAfterSeconds);
+    }
+
+    // Password-protected shares are not yet supported (Block 3C, Option B).
+    if (share.access_mode === "password") {
+      return NextResponse.json(
+        { error: "Password-protected shares are not yet supported." },
+        { status: 403, headers: { "Cache-Control": "private, no-store" } }
+      );
+    }
     const picked = which === "exe" ? share.exe : share.dll;
     if (!picked) {
       return NextResponse.json({ error: `${which} not available for this share.` }, { status: 404 });

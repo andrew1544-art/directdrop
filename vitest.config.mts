@@ -12,7 +12,14 @@ export default defineConfig({
     setupFiles: ["./vitest.setup.ts"],
     testTimeout: 20000,
     pool: "forks",
-
+    // Playwright specs live under tests/e2e and are driven by `playwright test`,
+    // not Vitest. Without this, Vitest tries to collect share-flow.spec.ts and
+    // fails with "Playwright Test did not expect test() to be called here."
+    exclude: [
+      "node_modules/**",
+      "dist/**",
+      ".next/**",
+      "tests/e2e/**",
+    ],
   },
 });
-

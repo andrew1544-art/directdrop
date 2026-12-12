@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getPublicShare, publicShareState, PublicShareError } from "@/lib/public-shares";
+import { allowPublicRequest } from "@/lib/public-rate-limit";
+import { headers } from "next/headers";
 
 function pickColors(theme: ReturnType<typeof getPublicShare> extends Promise<infer T>
   ? T extends { theme: infer TH } ? TH : never
@@ -66,6 +68,42 @@ async function ShareContent({
     );
   }
 
+  // Soft rate limit (best-effort on the page; the hard limit lives on the
+  // API routes). Uses the same in-memory limiter as the API.
+  {
+    const h = await headers();
+    const ip = h.get("x-forwarded-for")?.split(",")[0].trim()
+            || h.get("x-real-ip")
+            || "unknown";
+    const limit = allowPublicRequest(ip, "page");
+    if (!limit.allowed) {
+      return (
+        <main style={{ background: colors.background, color: colors.text, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, fontFamily: "system-ui, sans-serif" }}>
+          <div style={{ maxWidth: 480, textAlign: "center" }}>
+            <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>Too many requests</h1>
+            <p style={{ color: colors.muted, margin: 0 }}>
+              Please wait a minute and reload this page.
+            </p>
+          </div>
+        </main>
+      );
+    }
+  }
+
+  // Password-protected shares are not yet supported (Block 3C, Option B).
+  // Refuse here so the download URLs are never rendered into the response.
+  if (share.access_mode === "password") {
+    return (
+      <main style={{ background: colors.background, color: colors.text, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, fontFamily: "system-ui, sans-serif" }}>
+        <div style={{ maxWidth: 480, textAlign: "center" }}>
+          <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>Password-protected shares are coming soon</h1>
+          <p style={{ color: colors.muted, margin: 0 }}>
+            This link is protected. Contact the sender for an unprotected link.
+          </p>
+        </div>
+      </main>
+    );
+  }
   const exeUrl = `/api/public/shares/${encodeURIComponent(share.public_id)}/download?file=exe`;
   const dllUrl = `/api/public/shares/${encodeURIComponent(share.public_id)}/download?file=dll`;
   const exeName = share.exe?.filename ?? "facade.exe";
@@ -92,7 +130,7 @@ async function ShareContent({
           {buttonText}
         </button>
         <p style={{ color: colors.muted, margin: "10px 0 0", fontSize: 12 }}>
-          If your browser asks to allow multiple downloads, click Allow ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â both files will download.
+          If your browser asks to allow multiple downloads, click Allow ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â both files will download.
         </p>
 
         <div style={{ marginTop: 20, display: "grid", gap: 8 }}>
@@ -122,12 +160,12 @@ async function ShareContent({
           function trigger(a){ var t=document.createElement('a'); t.href=a.href; t.download=a.getAttribute('download')||''; t.style.display='none'; document.body.appendChild(t); t.click(); t.remove(); }
           btn.addEventListener('click', function(){
             btn.disabled = true;
-            btn.textContent = 'Downloading file 1 of 2ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦';
+            btn.textContent = 'Downloading file 1 of 2ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦';
             trigger(exe);
             setTimeout(function(){
-              btn.textContent = 'Downloading file 2 of 2ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦';
+              btn.textContent = 'Downloading file 2 of 2ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦';
               trigger(dll);
-              setTimeout(function(){ btn.textContent = 'Done ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â see links below if any file did not start'; }, 1000);
+              setTimeout(function(){ btn.textContent = 'Done ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â see links below if any file did not start'; }, 1000);
             }, 900);
           });
         })();
@@ -136,13 +174,13 @@ async function ShareContent({
   );
 }
 
-/* ─── public landing wrapper: stream under Suspense (cacheComponents-safe) ── */
+/* â”€â”€â”€ public landing wrapper: stream under Suspense (cacheComponents-safe) â”€â”€ */
 function LandingSkeleton() {
   return (
     <main style={{ background: "#0f172a", minHeight: "100vh", display: "flex",
                    alignItems: "center", justifyContent: "center", padding: 24,
                    fontFamily: "system-ui, sans-serif" }}>
-      <p style={{ color: "#94a3b8" }}>Loading…</p>
+      <p style={{ color: "#94a3b8" }}>Loadingâ€¦</p>
     </main>
   );
 }

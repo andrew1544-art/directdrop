@@ -241,6 +241,16 @@ const result = await quarantineFile(
         });
 
     } catch (err) {
+        // Client-aborted uploads surface as ERR_STREAM_PREMATURE_CLOSE; that is
+        // a 400, not a 500. Keep the debug log for the real 500 cases.
+        if (
+            err &&
+            typeof err === "object" &&
+            "code" in err &&
+            (err as { code?: unknown }).code === "ERR_STREAM_PREMATURE_CLOSE"
+        ) {
+            return reply(400, { error: "Upload interrupted." });
+        }
         console.error("UPLOAD_ERROR_DEBUG", err instanceof Error ? { message: err.message, stack: err.stack, name: err.name } : err);
         if (storedKey && storedWorkspace) {
             try {
