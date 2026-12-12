@@ -54,15 +54,6 @@ const fields = [
         autoComplete:"new-password",
         minLength:14,
         maxLength:72
-    },
-    {
-        name:"setupKey",
-        label:"Installation setup key",
-        type:"password",
-        placeholder:"Private deployment setup key",
-        autoComplete:"off",
-        minLength:32,
-        maxLength:256
     }
 ];
 
@@ -237,7 +228,7 @@ export default function SignupForm() {
                         Company registration is available only
                         during initial installation. After setup,
                         this installation will use the login page.
-                        Keep your setup key private.
+                        Registration requires an authorized setup session.
                     </p>
                 </div>
 

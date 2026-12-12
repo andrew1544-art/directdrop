@@ -10,6 +10,9 @@ const databaseName =
     "directdrop_setup_test_" + randomBytes(6).toString("hex");
 
 const databaseUrl = new URL(process.env.DATABASE_URL);
+assert.equal(databaseUrl.hostname, "127.0.0.1");
+assert.equal(databaseUrl.port, "56000");
+
 const testUrl = new URL(databaseUrl);
 testUrl.pathname = "/" + databaseName;
 
@@ -42,13 +45,28 @@ function pass(label) {
     console.log("PASS:", label);
 }
 
+let sessionCookie = "";
+
+async function authorize(credential, origin = base) {
+    return fetch(base + "/api/setup/authorize", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "Origin": origin,
+            "Connection": "close"
+        },
+        body: JSON.stringify({ credential })
+    });
+}
+
 async function setup(input, origin = base) {
     return fetch(base + "/api/setup", {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
             "Origin": origin,
-            "Connection": "close"
+            "Connection": "close",
+            "Cookie": sessionCookie
         },
         body: JSON.stringify(input)
     });
@@ -141,26 +159,30 @@ async function main() {
 
     await page.goto(base);
 
-    await page.waitForURL("**/signup");
+    await page.waitForURL("**/setup/authorize");
 
     await page.getByRole("heading", {
-        name: "Set up your company"
+        name: "Authorize installation"
     }).waitFor();
 
-    pass("Homepage automatically opens signup");
+    pass("Homepage requires private setup authorization");
+
+    await page.goto(base + "/signup");
+    await page.waitForURL("**/setup/authorize");
+
+    pass("Direct signup requires authorization");
 
     await page.goto(base + "/login");
-    await page.waitForURL("**/signup");
+    await page.waitForURL("**/setup/authorize");
 
-    pass("Direct login redirects to signup");
+    pass("Unregistered login requires authorization");
 
     const registration = {
         companyName: "Acceptance Test Company",
         username: "testadministrator",
         email: "setup-test@example.com",
         password,
-        confirmPassword: password,
-        setupKey
+        confirmPassword: password
     };
 
     let response = await setup(
@@ -169,15 +191,69 @@ async function main() {
     );
 
     assert.equal(response.status, 403);
-    pass("Foreign request origin rejected");
+    pass("Foreign registration origin rejected");
 
-    response = await setup({
-        ...registration,
-        setupKey: randomBytes(32).toString("hex")
-    });
+    response = await setup(registration);
+    assert.equal(response.status, 403);
+
+    pass("Registration without session rejected");
+
+    response = await authorize(
+        setupKey,
+        "https://invalid.example"
+    );
 
     assert.equal(response.status, 403);
-    pass("Incorrect setup key rejected");
+    pass("Foreign authorization origin rejected");
+
+    for (let i = 0; i < 9; i++) {
+        response = await authorize(
+            randomBytes(32).toString("hex")
+        );
+
+        assert.equal(response.status, 403);
+    }
+
+    pass("Incorrect setup credentials rejected");
+
+    response = await authorize(setupKey);
+    assert.equal(response.status, 429);
+
+    pass("Persistent setup rate limit enforced");
+
+    await testDatabase.query(`
+        UPDATE installation_setup_attempts
+        SET window_started_at =
+            NOW() - INTERVAL '16 minutes'
+    `);
+
+    response = await authorize(setupKey);
+
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).authorized, true);
+
+    const cookieHeader = response.headers.get("set-cookie");
+
+    assert.ok(cookieHeader);
+    assert.match(cookieHeader, /HttpOnly/i);
+    assert.match(cookieHeader, /SameSite=Strict/i);
+    assert.match(cookieHeader, /Max-Age=900/i);
+
+    sessionCookie = cookieHeader.split(";")[0];
+
+    pass("Valid credential creates protected session");
+
+    const validCookie = sessionCookie;
+
+    sessionCookie = validCookie.slice(0, -1) +
+        (validCookie.endsWith("a") ? "b" : "a");
+
+    response = await setup(registration);
+    assert.equal(response.status, 403);
+
+    pass("Tampered setup session rejected");
+
+    sessionCookie = validCookie;
 
     response = await setup({
         ...registration,
@@ -195,27 +271,97 @@ async function main() {
     assert.equal(response.status, 400);
     pass("Invalid username rejected");
 
-    for (let i = 0; i < 7; i++) {
-        response = await setup({
-            ...registration,
-            setupKey: randomBytes(32).toString("hex")
-        });
+    response = await setup({
+        ...registration,
+        setupKey
+    });
 
-        assert.equal(response.status, 403);
-    }
+    assert.equal(response.status, 400);
+    pass("Legacy setup key submission rejected");
 
-    response = await setup(registration);
-    assert.equal(response.status, 429);
+    const before = await testDatabase.query(
+        "SELECT COUNT(*)::int AS count FROM users"
+    );
 
-    pass("Persistent registration rate limit enforced");
+    assert.equal(before.rows[0].count, 0);
 
-    // Advance the test database's rate-limit window.
-    // This affects only the isolated temporary database.
-    await testDatabase.query(`
-        UPDATE installation_setup_attempts
-        SET window_started_at =
-            NOW() - INTERVAL '16 minutes'
-    `);
+    pass("Rejected requests created no accounts");
+
+    await page.goto(base + "/setup/authorize");
+
+    await page.locator('input[name="credential"]')
+        .fill(setupKey);
+
+    await page.getByRole("button", {
+        name: "Continue to registration"
+    }).click();
+
+    await page.waitForURL("**/signup");
+
+    await page.getByRole("heading", {
+        name: "Set up your company"
+    }).waitFor();
+
+    await page.locator("#signup-companyName")
+        .waitFor({ state: "visible" });
+
+    const visibleFields = await page
+        .locator('input[id^="signup-"]:visible')
+        .evaluateAll(elements =>
+            elements.map(element => element.name)
+        );
+
+    console.log(
+        "VISIBLE SIGNUP FIELDS:",
+        visibleFields.join(", ")
+    );
+
+    assert.deepEqual(visibleFields, [
+        "companyName",
+        "username",
+        "email",
+        "password",
+        "confirmPassword"
+    ]);
+
+    assert.equal(
+        await page.locator("#signup-setupKey").count(),
+        0
+    );
+
+    const unexpectedInputs = await page
+        .locator('form input:visible')
+        .evaluateAll(elements =>
+            elements
+                .filter(element =>
+                    !element.id.startsWith("signup-")
+                )
+                .map(element => ({
+                    name: element.name,
+                    type: element.type,
+                    id: element.id
+                }))
+        );
+
+    assert.deepEqual(
+        unexpectedInputs,
+        [],
+        "Unexpected visible form inputs"
+    );
+
+    pass("Exactly five visible signup fields verified");
+
+    const setupCookies = await context.cookies();
+
+    const setupSession = setupCookies.find(
+        cookie => cookie.name === "directdrop_setup"
+    );
+
+    assert.ok(setupSession);
+    assert.equal(setupSession.httpOnly, true);
+    assert.equal(setupSession.sameSite, "Strict");
+
+    pass("Browser receives HttpOnly setup session");
 
     await page.locator("#signup-companyName")
         .fill(registration.companyName);
@@ -232,8 +378,7 @@ async function main() {
     await page.locator("#signup-confirmPassword")
         .fill(password);
 
-    await page.locator("#signup-setupKey")
-        .fill(setupKey);
+
 
     await page.getByRole("button", {
         name: "Create company account"
@@ -242,6 +387,22 @@ async function main() {
     await page.waitForURL("**/login");
 
     pass("Browser company registration succeeds");
+
+    const remainingCookies = await context.cookies();
+
+    assert.equal(
+        remainingCookies.some(
+            cookie => cookie.name === "directdrop_setup"
+        ),
+        false
+    );
+
+    pass("Setup session cleared after registration");
+
+    response = await authorize(setupKey);
+    assert.equal(response.status, 409);
+
+    pass("Completed installation rejects new setup sessions");
 
     const account = await testDatabase.query(`
         SELECT
