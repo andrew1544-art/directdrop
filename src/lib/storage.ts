@@ -11,45 +11,122 @@ import { z } from "zod";
 
 const uuid = z.string().uuid();
 
-function configuration() {
-    return z.object({
-        S3_ENDPOINT: z.string().url(),
-        S3_REGION: z.string().min(1),
-        S3_ACCESS_KEY_ID: z.string().min(1),
-        S3_SECRET_ACCESS_KEY: z.string().min(1),
-        S3_BUCKET: z.string().min(3),
-    }).parse(process.env);
+type ResolvedConfig = {
+    endpoint: string;
+    region: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+    bucket: string;
+    forcePathStyle: boolean;
+};
+
+const envSchema = z.object({
+    S3_ENDPOINT: z.string().url(),
+    S3_REGION: z.string().min(1),
+    S3_ACCESS_KEY_ID: z.string().min(1),
+    S3_SECRET_ACCESS_KEY: z.string().min(1),
+    S3_BUCKET: z.string().min(3),
+});
+
+// DB config is cached for 60s so a dashboard change takes effect without a
+// process restart, but the hot path (uploads/downloads) doesn't hammer the DB.
+// Env config never uses this cache — it's cheap and always authoritative.
+const DB_CACHE_TTL_MS = 60_000;
+let cachedDbConfig: { value: ResolvedConfig; expiresAt: number } | null = null;
+
+function fromEnv(): ResolvedConfig | null {
+    const parsed = envSchema.safeParse(process.env);
+    if (!parsed.success) return null;
+    return {
+        endpoint: parsed.data.S3_ENDPOINT,
+        region: parsed.data.S3_REGION,
+        accessKeyId: parsed.data.S3_ACCESS_KEY_ID,
+        secretAccessKey: parsed.data.S3_SECRET_ACCESS_KEY,
+        bucket: parsed.data.S3_BUCKET,
+        forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "true",
+    };
 }
 
-function client() {
-    const config = configuration();
+async function fromDb(): Promise<ResolvedConfig | null> {
+    if (cachedDbConfig && cachedDbConfig.expiresAt > Date.now()) {
+        return cachedDbConfig.value;
+    }
+    try {
+        const { db } = await import("./db");
+        const { unseal } = await import("./secret-box");
+        const result = await db.query(
+            `SELECT s3_endpoint, s3_bucket, s3_region,
+                    s3_access_key_id_enc, s3_secret_access_key_enc,
+                    s3_force_path_style
+               FROM instance_settings
+              WHERE singleton = TRUE
+              LIMIT 1`
+        );
+        const row = result.rows[0];
+        if (
+            !row ||
+            !row.s3_endpoint ||
+            !row.s3_bucket ||
+            !row.s3_region ||
+            !row.s3_access_key_id_enc ||
+            !row.s3_secret_access_key_enc
+        ) {
+            return null;
+        }
+        const value: ResolvedConfig = {
+            endpoint: String(row.s3_endpoint),
+            region: String(row.s3_region),
+            accessKeyId: unseal(String(row.s3_access_key_id_enc)),
+            secretAccessKey: unseal(String(row.s3_secret_access_key_enc)),
+            bucket: String(row.s3_bucket),
+            forcePathStyle: Boolean(row.s3_force_path_style),
+        };
+        cachedDbConfig = { value, expiresAt: Date.now() + DB_CACHE_TTL_MS };
+        return value;
+    } catch {
+        return null;
+    }
+}
 
-    return new S3Client({
-        endpoint: config.S3_ENDPOINT,
-        region: config.S3_REGION,
-        forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "true",
+async function configuration(): Promise<ResolvedConfig> {
+    const env = fromEnv();
+    if (env) return env;
+    const stored = await fromDb();
+    if (stored) return stored;
+    throw new Error(
+        "Storage not configured. Set S3_ENDPOINT, S3_REGION, S3_ACCESS_KEY_ID, " +
+        "S3_SECRET_ACCESS_KEY, and S3_BUCKET in the environment, or configure " +
+        "storage in the dashboard (Storage tab)."
+    );
+}
+
+async function client() {
+    const config = await configuration();
+    const s3 = new S3Client({
+        endpoint: config.endpoint,
+        region: config.region,
+        forcePathStyle: config.forcePathStyle,
         credentials: {
-            accessKeyId: config.S3_ACCESS_KEY_ID,
-            secretAccessKey: config.S3_SECRET_ACCESS_KEY,
+            accessKeyId: config.accessKeyId,
+            secretAccessKey: config.secretAccessKey,
         },
     });
+    return { s3, config };
 }
+
+// ── unchanged public helpers ──────────────────────────────────────────────
 
 export function storageKey(workspaceId: string) {
     const id = uuid.parse(workspaceId);
-
     return `workspaces/${id}/quarantine/${randomUUID()}`;
 }
 
 function validateKey(workspaceId: string, key: string) {
     const id = uuid.parse(workspaceId);
-
     const prefix = `workspaces/${id}/quarantine/`;
-
     if (!key.startsWith(prefix)) {
         throw new Error("Invalid workspace storage scope.");
     }
-
     uuid.parse(key.slice(prefix.length));
 }
 
@@ -57,18 +134,18 @@ export function sha256(data: Uint8Array) {
     return createHash("sha256").update(data).digest("hex");
 }
 
+// ── public S3 operations (bodies only changed: await client(), config.bucket) ──
+
 export async function putPrivateObject(
     workspaceId: string,
     key: string,
     data: Uint8Array
 ) {
     validateKey(workspaceId, key);
-
-    const s3 = client();
-
+    const { s3, config } = await client();
     try {
         await s3.send(new PutObjectCommand({
-            Bucket: configuration().S3_BUCKET,
+            Bucket: config.bucket,
             Key: key,
             Body: data,
             ContentType: "application/octet-stream",
@@ -87,19 +164,15 @@ export async function readPrivateObject(
     key: string
 ) {
     validateKey(workspaceId, key);
-
-    const s3 = client();
-
+    const { s3, config } = await client();
     try {
         const response = await s3.send(new GetObjectCommand({
-            Bucket: configuration().S3_BUCKET,
+            Bucket: config.bucket,
             Key: key,
         }));
-
         if (!response.Body) {
             throw new Error("Object body missing.");
         }
-
         return response.Body.transformToByteArray();
     } finally {
         s3.destroy();
@@ -111,12 +184,10 @@ export async function inspectPrivateObject(
     key: string
 ) {
     validateKey(workspaceId, key);
-
-    const s3 = client();
-
+    const { s3, config } = await client();
     try {
         return await s3.send(new HeadObjectCommand({
-            Bucket: configuration().S3_BUCKET,
+            Bucket: config.bucket,
             Key: key,
         }));
     } finally {
@@ -129,12 +200,10 @@ export async function deletePrivateObject(
     key: string
 ) {
     validateKey(workspaceId, key);
-
-    const s3 = client();
-
+    const { s3, config } = await client();
     try {
         await s3.send(new DeleteObjectCommand({
-            Bucket: configuration().S3_BUCKET,
+            Bucket: config.bucket,
             Key: key,
         }));
     } finally {
