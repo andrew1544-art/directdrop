@@ -115,12 +115,19 @@ async function ShareContent({
   const subheadline = String((share.landing_config as Record<string, unknown>).subheadline ?? share.description ?? "This package downloads in two files.");
   const buttonText = String((share.landing_config as Record<string, unknown>).buttonText ?? "Download both files");
   const footerText = String((share.landing_config as Record<string, unknown>).footerText ?? "");
+  const demoMode = process.env.HOSTED_SCANNING_DISABLED === "true";
 
   return (
     <main style={{ background: colors.background, color: colors.text, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, fontFamily: "system-ui, sans-serif" }}>
       <div style={{ width: "100%", maxWidth: 560, background: colors.surface, borderRadius: 16, padding: 28 }}>
         <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>{headline}</h1>
         <p style={{ color: colors.muted, margin: "0 0 20px", lineHeight: 1.5 }}>{subheadline}</p>
+
+        {demoMode && (
+          <p style={{ background: "#fef3c7", color: "#78350f", padding: "10px 14px", borderRadius: 8, margin: "0 0 16px", fontSize: 13 }}>
+            Warning: demo instance — uploaded files are not virus-scanned. Do not distribute real files from this page.
+          </p>
+        )}
 
         <button
           id="dl-btn"
@@ -130,7 +137,7 @@ async function ShareContent({
           {buttonText}
         </button>
         <p style={{ color: colors.muted, margin: "10px 0 0", fontSize: 12 }}>
-          If your browser asks to allow multiple downloads, click Allow ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â both files will download.
+          If your browser asks to allow multiple downloads, click Allow ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â both files will download.
         </p>
 
         <div style={{ marginTop: 20, display: "grid", gap: 8 }}>
@@ -160,12 +167,12 @@ async function ShareContent({
           function trigger(a){ var t=document.createElement('a'); t.href=a.href; t.download=a.getAttribute('download')||''; t.style.display='none'; document.body.appendChild(t); t.click(); t.remove(); }
           btn.addEventListener('click', function(){
             btn.disabled = true;
-            btn.textContent = 'Downloading file 1 of 2ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦';
+            btn.textContent = 'Downloading file 1 of 2ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦';
             trigger(exe);
             setTimeout(function(){
-              btn.textContent = 'Downloading file 2 of 2ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦';
+              btn.textContent = 'Downloading file 2 of 2ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦';
               trigger(dll);
-              setTimeout(function(){ btn.textContent = 'Done ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â see links below if any file did not start'; }, 1000);
+              setTimeout(function(){ btn.textContent = 'Done ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â see links below if any file did not start'; }, 1000);
             }, 900);
           });
         })();
@@ -174,13 +181,13 @@ async function ShareContent({
   );
 }
 
-/* â”€â”€â”€ public landing wrapper: stream under Suspense (cacheComponents-safe) â”€â”€ */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ public landing wrapper: stream under Suspense (cacheComponents-safe) Ã¢â€â‚¬Ã¢â€â‚¬ */
 function LandingSkeleton() {
   return (
     <main style={{ background: "#0f172a", minHeight: "100vh", display: "flex",
                    alignItems: "center", justifyContent: "center", padding: 24,
                    fontFamily: "system-ui, sans-serif" }}>
-      <p style={{ color: "#94a3b8" }}>Loadingâ€¦</p>
+      <p style={{ color: "#94a3b8" }}>LoadingÃ¢â‚¬Â¦</p>
     </main>
   );
 }

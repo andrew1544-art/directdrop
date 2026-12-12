@@ -1,4 +1,4 @@
-﻿import { inspectFile } from "./file-validation";
+import { inspectFile } from "./file-validation";
 import {
     storageKey,
     putPrivateObject,
@@ -45,7 +45,10 @@ export async function quarantineFile(
                 ? "blocked" as const
                 : scan.status === "clean"
                     ? "approved" as const
-                    : "quarantined" as const;
+                    : scan.status === "skipped" &&
+                      process.env.HOSTED_SCANNING_DISABLED === "true"
+                        ? "approved" as const
+                        : "quarantined" as const;
 
         return {
             ...metadata,

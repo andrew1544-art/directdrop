@@ -1,4 +1,4 @@
-﻿import { z } from "zod";
+import { z } from "zod";
 
 export const approvalEvidenceSchema = z.object({
     integrity: z.enum([
@@ -95,7 +95,7 @@ export function evaluateApproval(
 }
 export const selfDistributionEvidenceSchema = z.object({
     integrity: z.enum(["verified","mismatch","unavailable"]),
-    scan: z.enum(["pending","clean","infected","failed"]),
+    scan: z.enum(["pending","clean","infected","failed","skipped"]),
     reviewAuthorized: z.boolean(),
     evidenceCurrent: z.boolean(),
 }).strict();
@@ -119,7 +119,13 @@ export function evaluateSelfDistributionApproval(
     const reasons: string[] = [];
 
     if (evidence.integrity !== "verified") reasons.push("INTEGRITY_NOT_VERIFIED");
-    if (evidence.scan !== "clean") reasons.push("SCAN_NOT_CLEAN");
+    if (
+        evidence.scan !== "clean" &&
+        !(evidence.scan === "skipped" &&
+          process.env.HOSTED_SCANNING_DISABLED === "true")
+    ) {
+        reasons.push("SCAN_NOT_CLEAN");
+    }
     if (!evidence.reviewAuthorized) reasons.push("REVIEW_NOT_AUTHORIZED");
     if (!evidence.evidenceCurrent) reasons.push("EVIDENCE_NOT_CURRENT");
 
