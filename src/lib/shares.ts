@@ -33,10 +33,18 @@ export async function createShare(
 
     const input = parsed.data;
 
-    const passwordHash =
-        input.accessMode === "password"
-            ? await hashSharePassword(input.password!)
-            : null;
+    // Block 3D: password-protected shares are not yet supported by the
+    // public landing/download routes. The API boundary already refuses them
+    // (see POST /api/shares); this guard makes the library safe regardless
+    // of caller, so no unusable password row can ever be inserted.
+    if (input.accessMode === "password") {
+        throw new ShareError(400, "Password-protected shares are not yet supported.");
+    }
+
+    // Password shares are refused above (Block 3D), so no hash is ever created.
+    // Kept as an explicit null so the INSERT below stays unchanged and the
+    // column stays nullable for future unlock-flow work (Block 3E).
+    const passwordHash: string | null = null;
 
     const client = await db.connect();
 
