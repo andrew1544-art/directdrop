@@ -25,6 +25,11 @@ export function shareFailure(error: unknown) {
         });
     }
 
+    // Log the raw error so 500s are diagnosable from Vercel runtime logs.
+    // The generic 500 message is intentional (do not leak internals to callers),
+    // but without this log line, the cause is invisible to operators.
+    console.error("SHARE_FAILURE", error);
+
     return shareReply(500, {
         error: "Share operation could not be completed.",
     });
