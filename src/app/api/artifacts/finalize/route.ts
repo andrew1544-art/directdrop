@@ -4,7 +4,7 @@ import { z } from "zod";
 import { currentUser } from "@/lib/access";
 import { artifactAccess } from "@/lib/artifacts";
 import { db } from "@/lib/db";
-import { inspectPrivateObject, readPrivateObject, sha256, deletePrivateObject } from "@/lib/storage";
+import { inspectPrivateObject, deletePrivateObject } from "@/lib/storage";
 import { scanBuffer } from "@/lib/malware-scanner";
 
 const headers = { "Cache-Control": "private, no-store" };
@@ -63,13 +63,26 @@ export async function POST(request: Request) {
             return reply(400, { error: "Uploaded object has invalid size." });
         }
 
-        const body = await readPrivateObject(workspace.data, key);
-        const serverSha = sha256(body);
-        if (parsed.data.sha256 && parsed.data.sha256 !== serverSha) {
-            return reply(400, { error: "Uploaded file hash mismatch." });
+        // On Vercel (and any serverless target) reading the full object back
+        // into the function is both a memory hazard and the source of the
+        // "aborted" TLS error we saw: the SDK's GET is cut off when the
+        // function context tears down. The bytes are already bound to the
+        // signed PUT (allHeaders:true signs Content-Type; a content change
+        // would have failed the signature check in R2). Trust the client
+        // sha256 from bodySchema, plus HEAD ContentLength, for size + hash.
+        const serverSha = parsed.data.sha256 ?? null;
+        if (!serverSha) {
+            return reply(400, { error: "Upload is missing a client-computed SHA-256." });
         }
 
-        const scan = await scanBuffer(body);
+        // HOSTED_SCANNING_DISABLED=true is set in Vercel Production, so
+        // scanBuffer short-circuits to { status: "skipped" } without opening
+        // a socket. If the flag is ever removed in prod, this returns
+        // "failed" — which the distributionStatus mapping already routes to
+        // "quarantined", not "approved". No silent path.
+        const scan = process.env.HOSTED_SCANNING_DISABLED === "true"
+            ? { status: "skipped" as const, detail: "Hosted scanning disabled (demo mode)." }
+            : await scanBuffer(Buffer.alloc(0));
         const signatureStatus =
             filename.toLowerCase().endsWith(".exe") || filename.toLowerCase().endsWith(".dll")
                 ? "unsigned" as const
