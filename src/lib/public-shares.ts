@@ -22,6 +22,7 @@ export type PublicShare = {
   } | null;
   exe: { id: string; filename: string; size_bytes: number } | null;
   dll: { id: string; filename: string; size_bytes: number } | null;
+  logo_data_url: string | null;
 };
 
 export class PublicShareError extends Error {
@@ -63,7 +64,9 @@ export async function getPublicShare(publicId: string): Promise<PublicShare> {
               t.config AS theme_config,
               ct.id AS custom_template_id,
               ct.name AS custom_template_name,
-              ct.sanitized_html AS custom_template_html
+              ct.sanitized_html AS custom_template_html,
+              ia.image_data AS logo_data,
+              ia.content_type AS logo_content_type
          FROM shares s
          LEFT JOIN themes t
            ON t.workspace_id = s.workspace_id
@@ -74,6 +77,9 @@ export async function getPublicShare(publicId: string): Promise<PublicShare> {
          LEFT JOIN custom_templates ct
            ON ct.workspace_id = ld.workspace_id
           AND ct.id = ld.template_id
+         LEFT JOIN image_assets ia
+           ON ia.workspace_id = ld.workspace_id
+          AND ia.id = ld.logo_image_id
         WHERE s.public_id = $1
         LIMIT 1`,
       [publicId]
@@ -155,5 +161,9 @@ export async function getPublicShare(publicId: string): Promise<PublicShare> {
       : null,
     exe: pickFile(".exe"),
     dll: pickFile(".dll"),
+    logo_data_url:
+      share.logo_data && share.logo_content_type
+        ? `data:${share.logo_content_type};base64,${Buffer.from(share.logo_data).toString("base64")}`
+        : null,
   };
 }

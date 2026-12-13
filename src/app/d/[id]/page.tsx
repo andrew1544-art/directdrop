@@ -49,14 +49,21 @@ function resolveMode(raw: unknown): DownloadMode {
 
 function Shell({
   colors,
+  logoDataUrl,
   children,
 }: {
   colors: ReturnType<typeof pickColors>;
+  logoDataUrl?: string | null;
   children: React.ReactNode;
 }) {
   return (
     <main style={{ background: colors.background, color: colors.text, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, fontFamily: "system-ui, sans-serif" }}>
       <div style={{ width: "100%", maxWidth: 560, background: colors.surface, borderRadius: 16, padding: 28 }}>
+        {logoDataUrl && (
+          <div style={{ textAlign: "center", marginBottom: 20 }}>
+            <img src={logoDataUrl} alt="logo" style={{ maxWidth: 200, maxHeight: 80 }} />
+          </div>
+        )}
         {children}
       </div>
     </main>
@@ -89,7 +96,7 @@ async function ShareContent({
       : state === "deleted" ? "This share link is no longer available."
       : "Share not found.";
     return (
-      <Shell colors={colors}>
+      <Shell colors={colors} logoDataUrl={share.logo_data_url}>
         <div style={{ textAlign: "center" }}>
           <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>{message}</h1>
           <p style={{ color: colors.muted, margin: 0 }}>Contact the sender for a new link.</p>
@@ -107,7 +114,7 @@ async function ShareContent({
     const limit = allowPublicRequest(ip, "page");
     if (!limit.allowed) {
       return (
-        <Shell colors={colors}>
+        <Shell colors={colors} logoDataUrl={share.logo_data_url}>
           <div style={{ textAlign: "center" }}>
             <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>Too many requests</h1>
             <p style={{ color: colors.muted, margin: 0 }}>
@@ -121,7 +128,7 @@ async function ShareContent({
 
   if (share.access_mode === "password") {
     return (
-      <Shell colors={colors}>
+      <Shell colors={colors} logoDataUrl={share.logo_data_url}>
         <div style={{ textAlign: "center" }}>
           <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>Password-protected shares are coming soon</h1>
           <p style={{ color: colors.muted, margin: 0 }}>
@@ -166,7 +173,9 @@ async function ShareContent({
       buttonText,
       useUserClasses: hasUserDownloadBtn,
     });
-    const renderedHtml = injectDownloadUi(templateHtml, ui);
+    const renderedHtml = injectDownloadUi(templateHtml, ui, {
+      logoDataUrl: share.logo_data_url,
+    });
 
     // Isolate the injected template from Next's <body class="flex flex-col">.
     // The user's template CSS assumes <body> is a ROW flex (justify-content:
@@ -212,7 +221,7 @@ async function ShareContent({
   };
 
   return (
-    <Shell colors={colors}>
+    <Shell colors={colors} logoDataUrl={share.logo_data_url}>
       <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>{headline}</h1>
       <p style={{ color: colors.muted, margin: "0 0 20px", lineHeight: 1.5 }}>{subheadline}</p>
 

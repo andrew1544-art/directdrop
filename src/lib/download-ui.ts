@@ -252,7 +252,108 @@ export function extractPreservedControls(html: string, area: { start: number; en
   return preserved;
 }
 
-export function injectDownloadUi(templateHtml: string, ui: string): string {
+export function injectDownloadUi(
+  templateHtml: string,
+  ui: string,
+  options?: { logoDataUrl?: string | null }
+): string {
+  // ---- Logo injection ----
+  // If a dashboard logo is provided, place it in the template. Priority:
+  //   1. <img class="header-logo"> / <img class="logo"> / <img id="logo"> / <img[data-logo]>
+  //   2. First <img> inside <header>
+  //   3. Above <div class="container">
+  //   4. Right after <body>
+  // Placed BEFORE action area / UI injection so the logo sits in the header,
+  // not wherever the download buttons are.
+  if (options?.logoDataUrl) {
+    const logoUrl = options.logoDataUrl;
+    let injected = false;
+
+    // (1) Try known logo selectors — replace the src in place
+    const selectorPatterns = [
+      /<img\b[^>]*\bclass\s*=\s*"[^"]*\bheader-logo\b[^"]*"[^>]*>/i,
+      /<img\b[^>]*\bclass\s*=\s*"[^"]*\blogo\b[^"]*"[^>]*>/i,
+      /<img\b[^>]*\bid\s*=\s*"logo"[^>]*>/i,
+      /<img\b[^>]*\bdata-logo\b[^>]*>/i,
+    ];
+    for (const pat of selectorPatterns) {
+      const m = templateHtml.match(pat);
+      if (m && m.index !== undefined) {
+        const originalImg = m[0];
+        const replaced = originalImg.replace(
+          /\bsrc\s*=\s*"[^"]*"/i,
+          `src="${logoUrl}"`
+        );
+        // If original had no src attr, add one
+        const finalImg = replaced === originalImg
+          ? originalImg.replace(/<img\b/i, `<img src="${logoUrl}"`)
+          : replaced;
+        templateHtml =
+          templateHtml.slice(0, m.index) +
+          finalImg +
+          templateHtml.slice(m.index + originalImg.length);
+        injected = true;
+        break;
+      }
+    }
+
+    // (2) First <img> inside <header>
+    if (!injected) {
+      const headerMatch = templateHtml.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i);
+      if (headerMatch && headerMatch.index !== undefined) {
+        const headerInner = headerMatch[1];
+        const innerImgMatch = headerInner.match(/<img\b[^>]*>/i);
+        if (innerImgMatch && innerImgMatch.index !== undefined) {
+          const originalImg = innerImgMatch[0];
+          const replaced = originalImg.replace(/\bsrc\s*=\s*"[^"]*"/i, `src="${logoUrl}"`);
+          const finalImg = replaced === originalImg
+            ? originalImg.replace(/<img\b/i, `<img src="${logoUrl}"`)
+            : replaced;
+          const newHeaderInner =
+            headerInner.slice(0, innerImgMatch.index) +
+            finalImg +
+            headerInner.slice(innerImgMatch.index + originalImg.length);
+          const newHeader =
+            templateHtml.slice(headerMatch.index, headerMatch.index + headerMatch[0].indexOf(">") + 1) +
+            newHeaderInner +
+            "</header>";
+          templateHtml =
+            templateHtml.slice(0, headerMatch.index) +
+            newHeader +
+            templateHtml.slice(headerMatch.index + headerMatch[0].length);
+          injected = true;
+        }
+      }
+    }
+
+    // (3) Above <div class="container"> if exists
+    if (!injected) {
+      const containerMatch = templateHtml.match(/<div\b[^>]*\bclass\s*=\s*"[^"]*\bcontainer\b[^"]*"[^>]*>/i);
+      if (containerMatch && containerMatch.index !== undefined) {
+        const logoDiv = `<div class="dl-logo-inject" style="text-align:center;padding:20px 0;"><img src="${logoUrl}" alt="logo" style="max-width:200px;max-height:80px;"></div>`;
+        templateHtml =
+          templateHtml.slice(0, containerMatch.index) +
+          logoDiv +
+          templateHtml.slice(containerMatch.index);
+        injected = true;
+      }
+    }
+
+    // (4) Fallback: right after opening <body>
+    if (!injected) {
+      const bodyMatch = templateHtml.match(/<body\b[^>]*>/i);
+      if (bodyMatch && bodyMatch.index !== undefined) {
+        const logoDiv = `<div class="dl-logo-inject" style="text-align:center;padding:20px 0;"><img src="${logoUrl}" alt="logo" style="max-width:200px;max-height:80px;"></div>`;
+        const insertAt = bodyMatch.index + bodyMatch[0].length;
+        templateHtml =
+          templateHtml.slice(0, insertAt) +
+          logoDiv +
+          templateHtml.slice(insertAt);
+        injected = true;
+      }
+    }
+  }
+
   const area = findActionArea(templateHtml);
 
   if (area) {
