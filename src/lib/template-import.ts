@@ -13,7 +13,7 @@ export const templateInputSchema = z.object({
 }).strict();
 
 const allowedTags = [
-    "style","a","img","main","header","footer","section","article",
+    "style","a","img","button","main","header","footer","section","article",
     "svg","g","path","circle","rect","line","polyline","polygon","ellipse",
     "text","tspan","defs","linearGradient","radialGradient","stop","clipPath",
     "mask","filter","feGaussianBlur","use","symbol","title","desc",
@@ -96,6 +96,15 @@ function sanitizeCss(css: string): string {
                 if (colonIdx < 0) return false;
                 const prop = decl.slice(0, colonIdx).trim().toLowerCase();
                 const val = decl.slice(colonIdx + 1).trim().toLowerCase();
+                // Custom properties (--foo: ...) are allowed. Safety is enforced by
+                // the whole-content URL pre-pass above, which already replaced any
+                // url(http(s)://...) or url(data:text/...) with "none" before we
+                // get here. Custom props therefore cannot smuggle tracking pixels.
+                // They can only carry values already safe for the CSS engine.
+                if (prop.startsWith("--")) {
+                    if (val.includes("expression(")) return false;
+                    return true;
+                }
                 if (!CSS_SAFE_PROPS.has(prop)) return false;
                 if (prop === "position" && val === "fixed") return false;
                 if (val.includes("expression(")) return false; // legacy IE XSS
@@ -166,6 +175,7 @@ export function sanitizeTemplateHtml(rawHtml: string): string {
         allowedAttributes:{
             "*":["style","class","id"],
             "img":["src","alt","width","height"],
+            "button":["type"],
             "svg":["xmlns","viewBox","width","height","fill","stroke","stroke-width","stroke-linecap","stroke-linejoin","stroke-dasharray","stroke-dashoffset","aria-hidden","role"],
             "path":["d","fill","stroke","stroke-width","stroke-linecap","stroke-linejoin","stroke-dasharray","stroke-dashoffset","transform"],
             "circle":["cx","cy","r","fill","stroke","stroke-width"],
