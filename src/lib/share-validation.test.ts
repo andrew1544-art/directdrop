@@ -183,3 +183,37 @@ describe("share validation", () => {
         })).toBe("invalid");
     });
 });
+describe("shareInputSchema: downloadMode", () => {
+  const base = {
+    title: "t",
+    description: "",
+    accessMode: "public" as const,
+    expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+    artifactIds: ["11111111-1111-4111-8111-111111111111"],
+  };
+
+  it("accepts auto-both", () => {
+    const r = shareInputSchema.safeParse({ ...base, downloadMode: "auto-both" });
+    expect(r.success).toBe(true);
+  });
+
+  it("accepts auto-first", () => {
+    const r = shareInputSchema.safeParse({ ...base, downloadMode: "auto-first" });
+    expect(r.success).toBe(true);
+  });
+
+  it("accepts buttons", () => {
+    const r = shareInputSchema.safeParse({ ...base, downloadMode: "buttons" });
+    expect(r.success).toBe(true);
+  });
+
+  it("accepts missing downloadMode (backward compat)", () => {
+    const r = shareInputSchema.safeParse(base);
+    expect(r.success).toBe(true);
+  });
+
+  it("rejects unknown mode", () => {
+    const r = shareInputSchema.safeParse({ ...base, downloadMode: "sideways" });
+    expect(r.success).toBe(false);
+  });
+});

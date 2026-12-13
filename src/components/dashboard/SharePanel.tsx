@@ -20,7 +20,7 @@ type Share = {
 };
 
 
-/* â”€â”€â”€ Create share form (additive) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Create share form (additive) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 function CreateShareForm({
   workspaceId,
   onCreated,
@@ -39,6 +39,7 @@ function CreateShareForm({
   const [themeId, setThemeId] = useState("");
   const [expiry, setExpiry] = useState("7d");
   const [access, setAccess] = useState<"public">("public");
+  const [downloadMode, setDownloadMode] = useState<"auto-both" | "auto-first" | "buttons">("auto-both");
 
   const [artifacts, setArtifacts] = useState<Array<{ id: string; filename: string }>>([]);
   const [themes, setThemes] = useState<Array<{ id: string; name: string }>>([]);
@@ -87,6 +88,7 @@ function CreateShareForm({
         body: JSON.stringify({
           title, description,
           artifactIds: [exeId, dllId],
+          downloadMode: downloadMode,
           themeId: themeId || undefined,
           accessMode: access,
           expiresAt: expiresAt(),
@@ -99,7 +101,7 @@ function CreateShareForm({
       const QR = (await import("qrcode")).default;
       const qr = await QR.toDataURL(publicUrl, { margin: 1, width: 240 });
       setOk({ publicUrl, qr });
-      setTitle(""); setDescription(""); setExeId(""); setDllId(""); setThemeId("");
+      setTitle(""); setDescription(""); setExeId(""); setDllId(""); setThemeId(""); setDownloadMode("auto-both");
       onCreated();
     } catch { setErr("Create failed."); }
     finally { setBusy(false); }
@@ -115,11 +117,11 @@ function CreateShareForm({
         <input className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" placeholder="Title" value={title} onChange={e => setTitle(e.target.value)} required />
         <textarea className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" placeholder="Description (optional)" value={description} onChange={e => setDescription(e.target.value)} rows={2} />
         <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={exeId} onChange={e => setExeId(e.target.value)} required>
-          <option value="">â€” pick EXE â€”</option>
+          <option value="">Ã¢â‚¬â€ pick EXE Ã¢â‚¬â€</option>
           {exeOptions.map(a => <option key={a.id} value={a.id}>{a.filename}</option>)}
         </select>
         <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={dllId} onChange={e => setDllId(e.target.value)} required>
-          <option value="">â€” pick DLL â€”</option>
+          <option value="">Ã¢â‚¬â€ pick DLL Ã¢â‚¬â€</option>
           {dllOptions.map(a => <option key={a.id} value={a.id}>{a.filename}</option>)}
         </select>
         <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={themeId} onChange={e => setThemeId(e.target.value)}>
@@ -138,9 +140,17 @@ function CreateShareForm({
             <option value="public">Access: public</option>
           </select>
         </div>
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">Download behavior</label>
+          <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={downloadMode} onChange={e => setDownloadMode(e.target.value as "auto-both" | "auto-first" | "buttons")}>
+            <option value="auto-both">Auto-download both (recommended)</option>
+            <option value="auto-first">Auto-download EXE, button for DLL</option>
+            <option value="buttons">Buttons for both files (safest)</option>
+          </select>
+        </div>
         {err && <p className="rounded-lg border border-red-900 bg-red-950 p-3 text-sm text-red-200">{err}</p>}
         <button type="submit" disabled={busy} className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50">
-          {busy ? "Creatingâ€¦" : "Create share"}
+          {busy ? "CreatingÃ¢â‚¬Â¦" : "Create share"}
         </button>
       </form>
       {ok && (

@@ -126,7 +126,10 @@ export async function createShare(
                 passwordHash,
                 input.expiresAt,
                 (input as any).themeId ?? null,
-                (input as any).landingConfig ?? {},
+                {
+                    ...((input as any).landingConfig ?? {}),
+                    ...(input.downloadMode ? { downloadMode: input.downloadMode } : {}),
+                },
             ]
         );
 

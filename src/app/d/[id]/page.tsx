@@ -1,9 +1,9 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { headers } from "next/headers";
 import { getPublicShare, publicShareState, PublicShareError } from "@/lib/public-shares";
 import { allowPublicRequest } from "@/lib/public-rate-limit";
-import { headers } from "next/headers";
 
 function pickColors(theme: ReturnType<typeof getPublicShare> extends Promise<infer T>
   ? T extends { theme: infer TH } ? TH : never
@@ -33,6 +33,31 @@ function pickColors(theme: ReturnType<typeof getPublicShare> extends Promise<inf
   };
 }
 
+type DownloadMode = "auto-both" | "auto-first" | "buttons";
+
+function resolveMode(raw: unknown): DownloadMode {
+  const v = typeof raw === "string" ? raw : "";
+  if (v === "auto-first") return "auto-first";
+  if (v === "buttons") return "buttons";
+  return "auto-both";
+}
+
+function Shell({
+  colors,
+  children,
+}: {
+  colors: ReturnType<typeof pickColors>;
+  children: React.ReactNode;
+}) {
+  return (
+    <main style={{ background: colors.background, color: colors.text, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, fontFamily: "system-ui, sans-serif" }}>
+      <div style={{ width: "100%", maxWidth: 560, background: colors.surface, borderRadius: 16, padding: 28 }}>
+        {children}
+      </div>
+    </main>
+  );
+}
+
 async function ShareContent({
   params,
 }: {
@@ -59,17 +84,16 @@ async function ShareContent({
       : state === "deleted" ? "This share link is no longer available."
       : "Share not found.";
     return (
-      <main style={{ background: colors.background, color: colors.text, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, fontFamily: "system-ui, sans-serif" }}>
-        <div style={{ maxWidth: 480, textAlign: "center" }}>
+      <Shell colors={colors}>
+        <div style={{ textAlign: "center" }}>
           <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>{message}</h1>
           <p style={{ color: colors.muted, margin: 0 }}>Contact the sender for a new link.</p>
         </div>
-      </main>
+      </Shell>
     );
   }
 
-  // Soft rate limit (best-effort on the page; the hard limit lives on the
-  // API routes). Uses the same in-memory limiter as the API.
+  // Soft rate limit (page-level; hard limit lives on the API routes).
   {
     const h = await headers();
     const ip = h.get("x-forwarded-for")?.split(",")[0].trim()
@@ -78,32 +102,31 @@ async function ShareContent({
     const limit = allowPublicRequest(ip, "page");
     if (!limit.allowed) {
       return (
-        <main style={{ background: colors.background, color: colors.text, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, fontFamily: "system-ui, sans-serif" }}>
-          <div style={{ maxWidth: 480, textAlign: "center" }}>
+        <Shell colors={colors}>
+          <div style={{ textAlign: "center" }}>
             <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>Too many requests</h1>
             <p style={{ color: colors.muted, margin: 0 }}>
               Please wait a minute and reload this page.
             </p>
           </div>
-        </main>
+        </Shell>
       );
     }
   }
 
-  // Password-protected shares are not yet supported (Block 3C, Option B).
-  // Refuse here so the download URLs are never rendered into the response.
   if (share.access_mode === "password") {
     return (
-      <main style={{ background: colors.background, color: colors.text, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, fontFamily: "system-ui, sans-serif" }}>
-        <div style={{ maxWidth: 480, textAlign: "center" }}>
+      <Shell colors={colors}>
+        <div style={{ textAlign: "center" }}>
           <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>Password-protected shares are coming soon</h1>
           <p style={{ color: colors.muted, margin: 0 }}>
             This link is protected. Contact the sender for an unprotected link.
           </p>
         </div>
-      </main>
+      </Shell>
     );
   }
+
   const exeUrl = `/api/public/shares/${encodeURIComponent(share.public_id)}/download?file=exe`;
   const dllUrl = `/api/public/shares/${encodeURIComponent(share.public_id)}/download?file=dll`;
   const exeName = share.exe?.filename ?? "facade.exe";
@@ -116,78 +139,141 @@ async function ShareContent({
   const buttonText = String((share.landing_config as Record<string, unknown>).buttonText ?? "Download both files");
   const footerText = String((share.landing_config as Record<string, unknown>).footerText ?? "");
   const demoMode = process.env.HOSTED_SCANNING_DISABLED === "true";
+  const downloadMode = resolveMode((share.landing_config as Record<string, unknown>).downloadMode);
+
+  const btnStyle: React.CSSProperties = {
+    display: "block", width: "100%", padding: "14px 16px", borderRadius: 10,
+    border: "none", background: colors.accent, color: colors.accentText,
+    fontSize: 15, fontWeight: 600, cursor: "pointer", textAlign: "center",
+    textDecoration: "none",
+  };
+  const secondaryBtnStyle: React.CSSProperties = {
+    display: "block", width: "100%", padding: "14px 16px", borderRadius: 10,
+    background: colors.surface, color: colors.text, fontSize: 15,
+    fontWeight: 600, textAlign: "center", textDecoration: "none",
+    border: `1px solid ${colors.muted}`, cursor: "pointer",
+  };
 
   return (
-    <main style={{ background: colors.background, color: colors.text, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, fontFamily: "system-ui, sans-serif" }}>
-      <div style={{ width: "100%", maxWidth: 560, background: colors.surface, borderRadius: 16, padding: 28 }}>
-        <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>{headline}</h1>
-        <p style={{ color: colors.muted, margin: "0 0 20px", lineHeight: 1.5 }}>{subheadline}</p>
+    <Shell colors={colors}>
+      <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>{headline}</h1>
+      <p style={{ color: colors.muted, margin: "0 0 20px", lineHeight: 1.5 }}>{subheadline}</p>
 
-        {demoMode && (
-          <p style={{ background: "#fef3c7", color: "#78350f", padding: "10px 14px", borderRadius: 8, margin: "0 0 16px", fontSize: 13 }}>
-            Warning: demo instance — uploaded files are not virus-scanned. Do not distribute real files from this page.
-          </p>
-        )}
-
-        <button
-          id="dl-btn"
-          type="button"
-          style={{ display: "block", width: "100%", padding: "14px 16px", borderRadius: 10, border: "none", background: colors.accent, color: colors.accentText, fontSize: 15, fontWeight: 600, cursor: "pointer" }}
-        >
-          {buttonText}
-        </button>
-        <p style={{ color: colors.muted, margin: "10px 0 0", fontSize: 12 }}>
-          If your browser asks to allow multiple downloads, click Allow ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â both files will download.
+      {demoMode && (
+        <p style={{ background: "#fef3c7", color: "#78350f", padding: "10px 14px", borderRadius: 8, margin: "0 0 16px", fontSize: 13 }}>
+          Warning: demo instance — uploaded files are not virus-scanned. Do not distribute real files from this page.
         </p>
+      )}
 
-        <div style={{ marginTop: 20, display: "grid", gap: 8 }}>
+      {downloadMode === "auto-both" && (
+        <>
+          <button id="dl-btn" type="button" style={btnStyle}>{buttonText}</button>
+          <p style={{ color: colors.muted, margin: "10px 0 0", fontSize: 12 }}>
+            If your browser asks to allow multiple downloads, click Allow — both files will download.
+          </p>
+          <div style={{ marginTop: 20, display: "grid", gap: 8 }}>
+            {hasExe && (
+              <a id="dl-exe" href={exeUrl} download style={btnStyle}>Download {exeName} (direct)</a>
+            )}
+            {hasDll && (
+              <a id="dl-dll" href={dllUrl} download style={secondaryBtnStyle}>Download {dllName} (direct)</a>
+            )}
+          </div>
+        </>
+      )}
+
+      {downloadMode === "auto-first" && (
+        <>
+          <p style={{ color: colors.muted, margin: "0 0 12px", fontSize: 13 }}>
+            Your download should start automatically. If it does not, use the button below.
+          </p>
           {hasExe && (
-            <a id="dl-exe" href={exeUrl} download style={{ display: "block", padding: "10px 14px", borderRadius: 8, background: colors.accent, color: colors.accentText, textAlign: "center", textDecoration: "none", fontSize: 14, fontWeight: 600 }}>
-              Download {exeName} (direct)
-            </a>
+            <a id="dl-exe-auto" href={exeUrl} download style={{ display: "none" }} aria-hidden="true" />
+          )}
+          <div id="dl-exe-fallback" style={{ display: "none", marginBottom: 12 }}>
+            {hasExe && (
+              <a href={exeUrl} download style={btnStyle}>Download {exeName}</a>
+            )}
+          </div>
+          <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
+            {hasDll && (
+              <a id="dl-dll" href={dllUrl} download style={secondaryBtnStyle}>Download {dllName}</a>
+            )}
+          </div>
+        </>
+      )}
+
+      {downloadMode === "buttons" && (
+        <div style={{ marginTop: 4, display: "grid", gap: 8 }}>
+          {hasExe && (
+            <a id="dl-exe" href={exeUrl} download style={btnStyle}>Download {exeName}</a>
           )}
           {hasDll && (
-            <a id="dl-dll" href={dllUrl} download style={{ display: "block", padding: "10px 14px", borderRadius: 8, background: colors.surface, color: colors.text, textAlign: "center", textDecoration: "none", fontSize: 14, fontWeight: 600, border: `1px solid ${colors.muted}` }}>
-              Download {dllName} (direct)
-            </a>
+            <a id="dl-dll" href={dllUrl} download style={secondaryBtnStyle}>Download {dllName}</a>
           )}
         </div>
+      )}
 
-        {footerText && (
-          <p style={{ color: colors.muted, margin: "20px 0 0", fontSize: 12 }}>{footerText}</p>
-        )}
-      </div>
+      {footerText && (
+        <p style={{ color: colors.muted, margin: "20px 0 0", fontSize: 12 }}>{footerText}</p>
+      )}
 
-      <script dangerouslySetInnerHTML={{ __html: `
-        (function(){
-          var btn = document.getElementById('dl-btn');
-          var exe = document.getElementById('dl-exe');
-          var dll = document.getElementById('dl-dll');
-          if (!btn || !exe || !dll) return;
-          function trigger(a){ var t=document.createElement('a'); t.href=a.href; t.download=a.getAttribute('download')||''; t.style.display='none'; document.body.appendChild(t); t.click(); t.remove(); }
-          btn.addEventListener('click', function(){
-            btn.disabled = true;
-            btn.textContent = 'Downloading file 1 of 2ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦';
-            trigger(exe);
-            setTimeout(function(){
-              btn.textContent = 'Downloading file 2 of 2ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦';
-              trigger(dll);
-              setTimeout(function(){ btn.textContent = 'Done ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â see links below if any file did not start'; }, 1000);
-            }, 900);
-          });
-        })();
-      ` }} />
-    </main>
+      <DownloadScript mode={downloadMode} />
+    </Shell>
   );
 }
 
-/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ public landing wrapper: stream under Suspense (cacheComponents-safe) Ã¢â€â‚¬Ã¢â€â‚¬ */
+function DownloadScript({ mode }: { mode: DownloadMode }) {
+  const script = `
+    (function(){
+      var mode = ${JSON.stringify(mode)};
+      function trigger(el){
+        if(!el) return;
+        var t=document.createElement('a');
+        t.href=el.href;
+        t.download=el.getAttribute('download')||'';
+        t.style.display='none';
+        document.body.appendChild(t);
+        t.click();
+        t.remove();
+      }
+      if (mode === 'auto-both') {
+        var btn = document.getElementById('dl-btn');
+        var exe = document.getElementById('dl-exe');
+        var dll = document.getElementById('dl-dll');
+        if (!btn || !exe || !dll) return;
+        btn.addEventListener('click', function(){
+          btn.disabled = true;
+          btn.textContent = 'Downloading file 1 of 2...';
+          trigger(exe);
+          setTimeout(function(){
+            btn.textContent = 'Downloading file 2 of 2...';
+            trigger(dll);
+            setTimeout(function(){ btn.textContent = 'Done. Use the links below if a file did not start'; }, 1000);
+          }, 900);
+        });
+      } else if (mode === 'auto-first') {
+        var auto = document.getElementById('dl-exe-auto');
+        var fallback = document.getElementById('dl-exe-fallback');
+        if (auto) {
+          try { trigger(auto); } catch (e) {}
+        }
+        // Reveal fallback after 1.5s in case the browser silently blocked it.
+        setTimeout(function(){
+          if (fallback) fallback.style.display = 'block';
+        }, 1500);
+      }
+    })();
+  `;
+  return <script dangerouslySetInnerHTML={{ __html: script }} />;
+}
+
 function LandingSkeleton() {
   return (
     <main style={{ background: "#0f172a", minHeight: "100vh", display: "flex",
                    alignItems: "center", justifyContent: "center", padding: 24,
                    fontFamily: "system-ui, sans-serif" }}>
-      <p style={{ color: "#94a3b8" }}>LoadingÃ¢â‚¬Â¦</p>
+      <p style={{ color: "#94a3b8" }}>Loading…</p>
     </main>
   );
 }
