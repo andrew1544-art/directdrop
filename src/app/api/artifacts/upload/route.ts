@@ -11,6 +11,8 @@ import {
 } from "@/lib/file-validation";
 import { deletePrivateObject } from "@/lib/storage";
 
+export const maxDuration = 60;
+
 const headers = {
     "Cache-Control": "private, no-store",
 };
@@ -97,45 +99,24 @@ export async function POST(request: Request) {
             });
         }
 
+        // Use Next.js's native FormData parser instead of a hand-rolled
+        // reader. The manual getReader() loop gets "aborted" on serverless
+        // (Vercel edge closes the incoming stream mid-read), which surfaces
+        // as a TLS socketCloseListener error at the app layer. request.formData()
+        // handles stream management, Content-Length validation, and error
+        // propagation correctly on Vercel.
         if (!request.body) {
+            return reply(400, { error: "Missing upload body." });
+        }
+
+        let form: FormData;
+        try {
+            form = await request.formData();
+        } catch (e) {
             return reply(400, {
-                error: "Missing upload body.",
+                error: "Upload body could not be parsed. Try again.",
             });
         }
-
-        const reader = request.body.getReader();
-        const chunks: Uint8Array[] = [];
-        let received = 0;
-
-        try {
-            while (true) {
-                const part = await reader.read();
-
-                if (part.done) break;
-
-                received += part.value.byteLength;
-
-                if (received > requestLimit) {
-                    await reader.cancel();
-
-                    return reply(413, {
-                        error: "Upload request too large.",
-                    });
-                }
-
-                chunks.push(part.value);
-            }
-        } finally {
-            reader.releaseLock();
-        }
-
-        const body = Buffer.concat(chunks);
-
-        const form = await new Response(body, {
-            headers: {
-                "Content-Type": contentType,
-            },
-        }).formData();
 
         const files = form.getAll("file");
 

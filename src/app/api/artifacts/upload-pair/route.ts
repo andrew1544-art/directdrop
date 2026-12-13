@@ -8,6 +8,8 @@ import { quarantineFile } from "@/lib/quarantine";
 import { validateFilename, validateSize } from "@/lib/file-validation";
 import { deletePrivateObject } from "@/lib/storage";
 
+export const maxDuration = 60;
+
 const headers = { "Cache-Control": "private, no-store" };
 function reply(status: number, body: Record<string, unknown>) {
     return NextResponse.json(body, { status, headers });
@@ -26,27 +28,7 @@ function contentTypeFor(name: string): string {
     return "text/plain";
 }
 
-async function readAll(request: Request, limit: number): Promise<Buffer> {
-    if (!request.body) throw new Error("Missing upload body.");
-    const reader = request.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let received = 0;
-    try {
-        while (true) {
-            const part = await reader.read();
-            if (part.done) break;
-            received += part.value.byteLength;
-            if (received > limit) {
-                await reader.cancel();
-                throw new Error("Upload request too large.");
-            }
-            chunks.push(part.value);
-        }
-    } finally {
-        reader.releaseLock();
-    }
-    return Buffer.concat(chunks);
-}
+
 
 export async function POST(request: Request) {
     let storedExe: { key: string; workspaceId: string } | null = null;
@@ -80,7 +62,7 @@ export async function POST(request: Request) {
         const requestLimit = Number.isSafeInteger(configuredLimit) && configuredLimit > 0 && configuredLimit <= 104857600
             ? configuredLimit
             : 104857600;
-        // Two files + form fields; allow 2ÃƒÆ’Ã¢â‚¬â€ the per-file limit for the request body.
+        // Two files + form fields; allow 2ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â the per-file limit for the request body.
         const totalLimit = requestLimit * 2 + 65536;
 
         const length = Number(request.headers.get("content-length"));
@@ -88,11 +70,21 @@ export async function POST(request: Request) {
             return reply(413, { error: "Invalid or oversized upload request." });
         }
 
-        const body = await readAll(request, totalLimit);
-        // Buffer is not a valid BodyInit in TS (BodyInit excludes Node's Buffer).
-        // Wrap in a Uint8Array view at the exact byteOffset Ã¢â‚¬â€ no copy, and
-        // the ArrayBufferView<ArrayBuffer> it yields is accepted.
-        const form = await new Response((body.slice() as Uint8Array<ArrayBuffer>), { headers: { "Content-Type": contentType } }).formData();
+        // Use Next.js's native FormData parser. The hand-rolled getReader()
+        // loop gets "aborted" on serverless (Vercel edge closes the stream
+        // mid-read). request.formData() handles it correctly.
+        if (!request.body) {
+            return reply(400, { error: "Missing upload body." });
+        }
+
+        let form: FormData;
+        try {
+            form = await request.formData();
+        } catch (e) {
+            return reply(400, {
+                error: "Upload body could not be parsed. Try again.",
+            });
+        }
 
         const exeFiles = form.getAll("file_exe");
         const dllFiles = form.getAll("file_dll");
@@ -109,7 +101,7 @@ export async function POST(request: Request) {
         }
         const nameCheck = pairName.safeParse(pairNameRaw);
         if (!nameCheck.success) {
-            return reply(400, { error: "Invalid pair name (1ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“120 chars)." });
+            return reply(400, { error: "Invalid pair name (1ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“120 chars)." });
         }
         const pairNameValue = nameCheck.data;
 
@@ -133,7 +125,7 @@ export async function POST(request: Request) {
             return reply(400, { error: "Invalid filename or file size." });
         }
 
-        // ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ Step A: upload EXE (quarantine includes scan + verify) ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬
+        // ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚ÂÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚ÂÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ Step A: upload EXE (quarantine includes scan + verify) ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚ÂÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚ÂÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬
         const exeResult = await quarantineFile(
             workspace.data,
             exeFile.name,
@@ -161,7 +153,7 @@ export async function POST(request: Request) {
         }
         const exeRow = exeInsert.rows[0];
 
-        // ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ Step B: upload DLL. On failure, roll back EXE. ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬
+        // ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚ÂÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚ÂÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ Step B: upload DLL. On failure, roll back EXE. ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚ÂÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚ÂÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬
         let dllResult;
         try {
             dllResult = await quarantineFile(
@@ -202,7 +194,7 @@ export async function POST(request: Request) {
         }
         const dllRow = dllInsert.rows[0];
 
-        // ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ Step C: create pair. On failure, roll back both files. ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬
+        // ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚ÂÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚ÂÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ Step C: create pair. On failure, roll back both files. ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚ÂÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚ÂÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬
         let pairRow;
         try {
             const pairInsert = await db.query(

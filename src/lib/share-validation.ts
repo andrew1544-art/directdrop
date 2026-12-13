@@ -10,6 +10,7 @@ export const shareInputSchema = z.object({
     expiresAt: z.string().datetime({ offset: true }),
     artifactIds: z.array(z.string().uuid()).min(1).max(20),
     downloadMode: z.enum(["auto-both", "auto-first", "buttons"]).optional(),
+    pairId: z.string().uuid().optional(),
 }).strict().superRefine((input, ctx) => {
     if (input.accessMode === "password") {
         if (

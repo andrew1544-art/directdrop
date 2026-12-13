@@ -67,6 +67,21 @@ export async function createShare(
             throw new ShareError(403, "Access denied.");
         }
 
+        // If pairId is supplied, verify it belongs to this workspace and points
+        // at artifacts we can see. Reject with 404 if not.
+        if ((input as any).pairId) {
+            const pairCheck = await client.query(
+                `SELECT p.id, p.exe_artifact_id, p.dll_artifact_id
+                   FROM artifact_pairs p
+                  WHERE p.workspace_id = $1 AND p.id = $2
+                  LIMIT 1`,
+                [workspaceId, (input as any).pairId]
+            );
+            if (pairCheck.rowCount !== 1) {
+                throw new ShareError(404, "Pair not found in this workspace.");
+            }
+        }
+
         const artifacts = await client.query(
             `SELECT a.id
              FROM artifacts a
@@ -106,7 +121,7 @@ export async function createShare(
                 theme_id,
                 landing_config
              )
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
              RETURNING
                 id, public_id,
                 title,
@@ -130,6 +145,7 @@ export async function createShare(
                     ...((input as any).landingConfig ?? {}),
                     ...(input.downloadMode ? { downloadMode: input.downloadMode } : {}),
                 },
+                (input as any).pairId ?? null,
             ]
         );
 
@@ -186,6 +202,8 @@ export async function listShares(
             s.deleted_at,
             s.created_at,
             s.updated_at,
+            s.artifact_pair_id,
+            (SELECT p.name FROM artifact_pairs p WHERE p.id = s.artifact_pair_id) AS artifact_pair_name,
             (
                 SELECT COUNT(*)::int
                 FROM share_artifacts sa
