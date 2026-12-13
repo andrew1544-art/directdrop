@@ -1,6 +1,7 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
+import Link from "next/link";
 
 import {
     Files,
@@ -137,6 +138,13 @@ export default function WorkspaceConsole({
                 <span className="rounded-lg border border-slate-700 px-3 py-2 text-sm">
                     Role: {workspace.role}
                 </span>
+
+                <Link
+                    href="/dashboard/storage"
+                    className="rounded-lg border border-slate-700 px-4 py-2 text-sm"
+                >
+                    Storage settings
+                </Link>
             </div>
 
             <nav
