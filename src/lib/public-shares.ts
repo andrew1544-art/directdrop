@@ -84,6 +84,19 @@ export async function getPublicShare(publicId: string): Promise<PublicShare> {
     throw new PublicShareError(404, "Share not found.");
   }
 
+  // Fire-and-forget view counter. Never blocks or fails a render.
+  // Counts page loads, not unique visitors -- see migration comment
+  // database/migrations/20261215_shares_view_tracking.sql.
+  void db.query(
+    `UPDATE shares
+        SET view_count = view_count + 1,
+            last_viewed_at = NOW()
+      WHERE public_id = $1
+        AND deleted_at IS NULL
+        AND revoked_at IS NULL`,
+    [publicId]
+  ).catch(() => { /* swallow: view counting must not fail a render */ });
+
   const artifacts = (
     await db.query(
       `SELECT a.id, a.filename, a.size_bytes

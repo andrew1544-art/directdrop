@@ -200,12 +200,15 @@ export async function listShares(
     const result = await db.query(
         `SELECT
             s.id,
+            s.public_id,
             s.title,
             s.description,
             s.access_mode,
             s.expires_at,
             s.revoked_at,
             s.deleted_at,
+            s.view_count,
+            s.last_viewed_at,
             s.created_at,
             s.updated_at,
             s.artifact_pair_id,

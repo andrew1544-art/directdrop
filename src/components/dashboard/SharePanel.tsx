@@ -7,16 +7,21 @@ import {
     Ban,
     Trash2,
     Clock,
+    QrCode,
+    X,
 } from "lucide-react";
 
 type Share = {
     id: string;
+    public_id: string;
     title: string;
     description: string;
     access_mode: string;
     expires_at: string;
     artifact_count: number;
     state: string;
+    view_count: number;
+    last_viewed_at: string | null;
 };
 
 
@@ -306,6 +311,9 @@ export default function SharePanel({
         action: "revoke" | "delete";
     } | null>(null);
 
+    const [qrShare,setQrShare] = useState<Share | null>(null);
+    const [qrDataUrl,setQrDataUrl] = useState<string | null>(null);
+
     const canManage =
         role === "owner" || role === "admin";
 
@@ -358,6 +366,18 @@ export default function SharePanel({
             controller.abort();
         };
     }, [query,revision]);
+
+    useEffect(() => {
+        if (!qrShare) { setQrDataUrl(null); return; }
+        let active = true;
+        (async () => {
+            const QR = (await import("qrcode")).default;
+            const url = window.location.origin + "/d/" + qrShare.public_id;
+            const dataUrl = await QR.toDataURL(url, { margin: 1, width: 240 });
+            if (active) setQrDataUrl(dataUrl);
+        })().catch(() => {});
+        return () => { active = false; };
+    }, [qrShare]);
 
     function refresh() {
         setLoading(true);
@@ -519,7 +539,7 @@ export default function SharePanel({
                                 {share.description}
                             </p>
 
-                            <div className="grid gap-3 text-sm sm:grid-cols-3">
+                            <div className="grid gap-3 text-sm sm:grid-cols-4">
                                 <div>
                                     <p className="text-xs text-slate-400">
                                         Access
@@ -532,6 +552,13 @@ export default function SharePanel({
                                         Artifacts
                                     </p>
                                     <p>{share.artifact_count}</p>
+                                </div>
+
+                                <div>
+                                    <p className="text-xs text-slate-400">
+                                        Views
+                                    </p>
+                                    <p>{share.view_count ?? 0}</p>
                                 </div>
 
                                 <div>
@@ -568,6 +595,16 @@ export default function SharePanel({
                                     <button
                                         type="button"
                                         disabled={busy}
+                                        onClick={() => setQrShare(share)}
+                                        className="flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-sm disabled:opacity-50"
+                                    >
+                                        <QrCode size={16} />
+                                        Show QR / Link
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        disabled={busy}
                                         onClick={() => setConfirmation({
                                             id: share.id,
                                             title: share.title,
@@ -582,6 +619,62 @@ export default function SharePanel({
                             )}
                         </article>
                     ))}
+                </div>
+            )}
+            {qrShare && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+                    <div className="w-full max-w-md space-y-4 rounded-xl border border-slate-700 bg-slate-900 p-6">
+                        <div className="flex items-center justify-between">
+                            <h3 className="font-semibold">Share: {qrShare.title}</h3>
+                            <button
+                                type="button"
+                                onClick={() => setQrShare(null)}
+                                className="rounded p-1 text-slate-400 hover:bg-slate-800"
+                                aria-label="Close"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <input
+                                readOnly
+                                className="w-full rounded border border-slate-700 bg-slate-800 px-3 py-2 text-xs"
+                                value={
+                                    typeof window !== "undefined"
+                                        ? window.location.origin + "/d/" + qrShare.public_id
+                                        : "/d/" + qrShare.public_id
+                                }
+                                onFocus={(e) => e.currentTarget.select()}
+                            />
+                            <button
+                                type="button"
+                                className="rounded border border-slate-700 px-3 py-2 text-xs"
+                                onClick={() => {
+                                    const url = window.location.origin + "/d/" + qrShare.public_id;
+                                    navigator.clipboard?.writeText(url);
+                                }}
+                            >
+                                Copy
+                            </button>
+                        </div>
+                        {qrDataUrl && (
+                            <div className="flex justify-center">
+                                <img
+                                    src={qrDataUrl}
+                                    alt="QR"
+                                    className="rounded bg-white p-2"
+                                    width={200}
+                                    height={200}
+                                />
+                            </div>
+                        )}
+                        <div className="text-xs text-slate-400">
+                            Views: {qrShare.view_count ?? 0}
+                            {qrShare.last_viewed_at && (
+                                <> · Last viewed: {new Date(qrShare.last_viewed_at).toLocaleString()}</>
+                            )}
+                        </div>
+                    </div>
                 </div>
             )}
         </section>
