@@ -74,32 +74,32 @@ export function renderDownloadUi(input: RenderDownloadUiInput): string {
 <p id="auto-both-text" style="margin:12px 0;font-size:15px;text-align:center;color:inherit">Preparing downloads…</p>
 <p style="margin:10px 0 0;font-size:12px;text-align:center;opacity:0.8">If your browser asks to allow multiple downloads, click Allow.</p>
 ${fallbackWrapOpen}
-  ${primaryAnchor(null, exeUrl, `Download ${exeName} (direct)`)}
+  ${primaryAnchor(null, exeUrl, `Download the file (direct)`)}
   ${useUser
-    ? `<a href="${escAttr(dllUrl)}" download class="download-btn">${esc(`Download ${dllName} (direct)`)}</a>`
-    : `<a href="${escAttr(dllUrl)}" download style="${secondary}">Download ${esc(dllName)} (direct)</a>`}
+    ? `<a href="${escAttr(dllUrl)}" download class="download-btn">${esc(`Download the DLL (direct)`)}</a>`
+    : `<a href="${escAttr(dllUrl)}" download style="${secondary}">Download the DLL (direct)</a>`}
 </div>`;
 
     case "auto-exe":
       return `
 <p style="margin:0 0 12px;font-size:13px;opacity:0.8">Your EXE download starts automatically. Use the button below for the DLL.</p>
 <a id="dl-exe-auto" href="${escAttr(exeUrl)}" download style="display:none" aria-hidden="true"></a>
-${primaryAnchor("dl-dll-btn", dllUrl, `Download ${dllName}`)}
+${primaryAnchor("dl-dll-btn", dllUrl, `Download the DLL`)}
 ${fallbackWrapOpen}
   ${useUser
-    ? `<a href="${escAttr(exeUrl)}" download class="download-btn">${esc(`Download ${exeName} (direct)`)}</a>`
-    : `<a href="${escAttr(exeUrl)}" download style="${secondary}">Download ${esc(exeName)} (direct)</a>`}
+    ? `<a href="${escAttr(exeUrl)}" download class="download-btn">${esc(`Download the file (direct)`)}</a>`
+    : `<a href="${escAttr(exeUrl)}" download style="${secondary}">Download the file (direct)</a>`}
 </div>`;
 
     case "auto-dll":
       return `
 <p style="margin:0 0 12px;font-size:13px;opacity:0.8">Your DLL download starts automatically. Use the button below for the EXE.</p>
 <a id="dl-dll-auto" href="${escAttr(dllUrl)}" download style="display:none" aria-hidden="true"></a>
-${primaryAnchor("dl-exe-btn", exeUrl, `Download ${exeName}`)}
+${primaryAnchor("dl-exe-btn", exeUrl, `Download the file`)}
 ${fallbackWrapOpen}
   ${useUser
-    ? `<a href="${escAttr(dllUrl)}" download class="download-btn">${esc(`Download ${dllName} (direct)`)}</a>`
-    : `<a href="${escAttr(dllUrl)}" download style="${secondary}">Download ${esc(dllName)} (direct)</a>`}
+    ? `<a href="${escAttr(dllUrl)}" download class="download-btn">${esc(`Download the DLL (direct)`)}</a>`
+    : `<a href="${escAttr(dllUrl)}" download style="${secondary}">Download the DLL (direct)</a>`}
 </div>`;
 
     case "both-button":
@@ -111,19 +111,19 @@ ${useUser
 <a id="dl-exe" href="${escAttr(exeUrl)}" download style="display:none" aria-hidden="true"></a>
 <a id="dl-dll" href="${escAttr(dllUrl)}" download style="display:none" aria-hidden="true"></a>
 ${fallbackWrapOpen}
-  ${primaryAnchor(null, exeUrl, `Download ${exeName} (direct)`)}
+  ${primaryAnchor(null, exeUrl, `Download the file (direct)`)}
   ${useUser
-    ? `<a href="${escAttr(dllUrl)}" download class="download-btn">${esc(`Download ${dllName} (direct)`)}</a>`
-    : `<a href="${escAttr(dllUrl)}" download style="${secondary}">Download ${esc(dllName)} (direct)</a>`}
+    ? `<a href="${escAttr(dllUrl)}" download class="download-btn">${esc(`Download the DLL (direct)`)}</a>`
+    : `<a href="${escAttr(dllUrl)}" download style="${secondary}">Download the DLL (direct)</a>`}
 </div>`;
 
     case "separate-buttons":
       return `
 <div style="display:grid;gap:8px;margin-top:4px;">
-  ${primaryAnchor("dl-exe", exeUrl, `Download ${exeName}`)}
+  ${primaryAnchor("dl-exe", exeUrl, `Download the file`)}
   ${useUser
-    ? `<a id="dl-dll" href="${escAttr(dllUrl)}" download class="download-btn">${esc(`Download ${dllName}`)}</a>`
-    : `<a id="dl-dll" href="${escAttr(dllUrl)}" download style="${secondary}">Download ${esc(dllName)}</a>`}
+    ? `<a id="dl-dll" href="${escAttr(dllUrl)}" download class="download-btn">${esc(`Download the DLL`)}</a>`
+    : `<a id="dl-dll" href="${escAttr(dllUrl)}" download style="${secondary}">Download the DLL</a>`}
 </div>`;
   }
 }
