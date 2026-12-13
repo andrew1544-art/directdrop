@@ -149,12 +149,24 @@ async function ShareContent({
   // Custom template branch: user-imported HTML + our injected download UI.
   // Falls through to built-in shell if no design or template is set.
   if (share.custom_template && share.landing_design_id) {
+    // Detect whether the template defines its own .download-btn class.
+    // When it does, renderDownloadUi emits markup that uses that class so
+    // the user's <style> block applies its own gradient, radius, and
+    // animation instead of our hardcoded #2563eb inline palette.
+    const templateHtml = share.custom_template.sanitized_html;
+    const hasUserDownloadBtn =
+      templateHtml.includes('class="download-btn"') ||
+      templateHtml.includes("class='download-btn'") ||
+      templateHtml.includes(" download-btn ") ||
+      templateHtml.includes("download-btn ") ||
+      templateHtml.includes(" download-btn");
     const ui = renderDownloadUi({
       mode: downloadMode,
       exeUrl, dllUrl, exeName, dllName,
       buttonText,
+      useUserClasses: hasUserDownloadBtn,
     });
-    const renderedHtml = injectDownloadUi(share.custom_template.sanitized_html, ui);
+    const renderedHtml = injectDownloadUi(templateHtml, ui);
 
     return (
       <>
