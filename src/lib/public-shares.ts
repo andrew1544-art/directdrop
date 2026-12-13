@@ -13,7 +13,13 @@ export type PublicShare = {
   deleted_at: string | null;
   landing_config: Record<string, unknown>;
   theme_id: string | null;
+  landing_design_id: string | null;
   theme: ReturnType<typeof resolveTheme> | null;
+  custom_template: {
+    id: string;
+    name: string;
+    sanitized_html: string;
+  } | null;
   exe: { id: string; filename: string; size_bytes: number } | null;
   dll: { id: string; filename: string; size_bytes: number } | null;
 };
@@ -53,12 +59,21 @@ export async function getPublicShare(publicId: string): Promise<PublicShare> {
     await db.query(
       `SELECT s.id, s.public_id, s.workspace_id, s.title, s.description,
               s.access_mode, s.expires_at, s.revoked_at, s.deleted_at,
-              s.landing_config, s.theme_id,
-              t.config AS theme_config
+              s.landing_config, s.theme_id, s.landing_design_id,
+              t.config AS theme_config,
+              ct.id AS custom_template_id,
+              ct.name AS custom_template_name,
+              ct.sanitized_html AS custom_template_html
          FROM shares s
          LEFT JOIN themes t
            ON t.workspace_id = s.workspace_id
           AND t.id = s.theme_id
+         LEFT JOIN landing_designs ld
+           ON ld.workspace_id = s.workspace_id
+          AND ld.id = s.landing_design_id
+         LEFT JOIN custom_templates ct
+           ON ct.workspace_id = ld.workspace_id
+          AND ct.id = ld.template_id
         WHERE s.public_id = $1
         LIMIT 1`,
       [publicId]
@@ -116,7 +131,15 @@ export async function getPublicShare(publicId: string): Promise<PublicShare> {
         ? share.landing_config
         : {},
     theme_id: share.theme_id == null ? null : String(share.theme_id),
+    landing_design_id: share.landing_design_id == null ? null : String(share.landing_design_id),
     theme,
+    custom_template: share.custom_template_id
+      ? {
+          id: String(share.custom_template_id),
+          name: String(share.custom_template_name ?? ""),
+          sanitized_html: String(share.custom_template_html ?? ""),
+        }
+      : null,
     exe: pickFile(".exe"),
     dll: pickFile(".dll"),
   };

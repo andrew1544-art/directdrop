@@ -6,6 +6,7 @@ import { getPublicShare, publicShareState, PublicShareError } from "@/lib/public
 import { allowPublicRequest } from "@/lib/public-rate-limit";
 
 import { DownloadScript, type DownloadMode } from "@/components/public/DownloadScript";
+import { renderDownloadUi, injectDownloadUi } from "@/lib/download-ui";
 function pickColors(theme: ReturnType<typeof getPublicShare> extends Promise<infer T>
   ? T extends { theme: infer TH } ? TH : never
   : never) {
@@ -144,6 +145,24 @@ async function ShareContent({
   const footerText = String((share.landing_config as Record<string, unknown>).footerText ?? "");
   const demoMode = process.env.HOSTED_SCANNING_DISABLED === "true";
   const downloadMode = resolveMode((share.landing_config as Record<string, unknown>).downloadMode);
+
+  // Custom template branch: user-imported HTML + our injected download UI.
+  // Falls through to built-in shell if no design or template is set.
+  if (share.custom_template && share.landing_design_id) {
+    const ui = renderDownloadUi({
+      mode: downloadMode,
+      exeUrl, dllUrl, exeName, dllName,
+      buttonText,
+    });
+    const renderedHtml = injectDownloadUi(share.custom_template.sanitized_html, ui);
+
+    return (
+      <>
+        <div dangerouslySetInnerHTML={{ __html: renderedHtml }} />
+        <DownloadScript mode={downloadMode} />
+      </>
+    );
+  }
 
   const btnStyle: React.CSSProperties = {
     display: "block", width: "100%", padding: "14px 16px", borderRadius: 10,
