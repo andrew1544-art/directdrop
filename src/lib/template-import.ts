@@ -106,20 +106,27 @@ function sanitizeCss(css: string): string {
     });
 }
 
-export function importTemplate(rawInput: unknown) {
-    const input = templateInputSchema.parse(rawInput);
-
-    if (
-        Buffer.byteLength(input.html,"utf8")
-            > MAX_TEMPLATE_BYTES
-    ) {
-        throw new Error("Template exceeds size limit.");
-    }
-
-    const hadMarker = input.html.includes(DOWNLOAD_UI_MARKER);
+/**
+ * Run the full sanitize pipeline on arbitrary HTML. Shared by the upload
+ * path (importTemplate) and the rebuild path (template-rebuild.ts) so both
+ * produce identical output for identical input. This is the single source
+ * of truth for the template allowlist.
+ *
+ * Pre-pass order (must not be reordered without understanding each step):
+ *   1. Marker extraction (comment survives sanitize-html)
+ *   2. Escaped-tag decode (only allowlisted tags)
+ *   3. <style> CSS whitelist pre-pass
+ *   4. External <img src> scrub (1x1 GIF)
+ *   5. External <use href> scrub (bare <use>)
+ *   6. sanitize-html with full 6a allowlist
+ *   7. Marker re-append
+ *   8. Visible-content guard
+ */
+export function sanitizeTemplateHtml(rawHtml: string): string {
+    const hadMarker = rawHtml.includes(DOWNLOAD_UI_MARKER);
     let workingHtml = hadMarker
-        ? input.html.split(DOWNLOAD_UI_MARKER).join("")
-        : input.html;
+        ? rawHtml.split(DOWNLOAD_UI_MARKER).join("")
+        : rawHtml;
 
     // Normalize escaped-tag text: users frequently copy HTML snippets that
     // contain literal "&lt;strong&gt;" instead of "<strong>". For tags in our
@@ -223,6 +230,26 @@ export function importTemplate(rawInput: unknown) {
             "Template contains no supported visible content."
         );
     }
+
+    return html;
+}
+
+/**
+ * Validate + sanitize a user-uploaded template and return the full
+ * import result (sha, size, sanitized flag). The pipeline is delegated to
+ * sanitizeTemplateHtml so the rebuild path can reuse it.
+ */
+export function importTemplate(rawInput: unknown) {
+    const input = templateInputSchema.parse(rawInput);
+
+    if (
+        Buffer.byteLength(input.html,"utf8")
+            > MAX_TEMPLATE_BYTES
+    ) {
+        throw new Error("Template exceeds size limit.");
+    }
+
+    const html = sanitizeTemplateHtml(input.html);
 
     return {
         name:input.name,

@@ -1,5 +1,5 @@
 import * as cheerio from "cheerio";
-import sanitizeHtml from "sanitize-html";
+import { sanitizeTemplateHtml } from "./template-import";
 
 export const MAX_TEMPLATE_BYTES = 262144;
 export const DOWNLOAD_UI_MARKER = "<!-- DOWNLOAD_UI -->";
@@ -12,46 +12,6 @@ export interface RebuildResult {
   mjmlSource?: string;
 }
 
-const ALLOWED_TAGS = [
-  "main","header","footer","section","article",
-  "aside","div","span",
-  "h1","h2","h3","h4","h5","h6",
-  "p","strong","em","b","i","small",
-  "ul","ol","li","br","hr",
-  "blockquote","figure","figcaption",
-  "table","thead","tbody","tr","th","td",
-];
-
-const ALLOWED_STYLES: Record<string, Record<string, RegExp[]>> = {
-  "*": {
-    "color": [/^#[0-9a-fA-F]{6}$/],
-    "background-color": [/^#[0-9a-fA-F]{6}$/],
-    "text-align": [/^(left|center|right)$/],
-    "font-size": [/^(?:[1-9]|[1-5][0-9]|6[0-4])px$/],
-    "font-weight": [/^(normal|bold|[1-9]00)$/],
-    "border-radius": [/^(?:[0-9]|[1-3][0-9]|40)px$/],
-    "padding": [/^(?:[0-9]|[1-5][0-9]|60)px$/],
-    "margin": [/^(?:[0-9]|[1-5][0-9]|60)px$/],
-  },
-};
-
-function sanitize(html: string): string {
-  return sanitizeHtml(html, {
-    allowedTags: ALLOWED_TAGS,
-    allowedAttributes: { "*": ["style"] },
-    allowedStyles: ALLOWED_STYLES,
-    allowedSchemes: [],
-    allowProtocolRelative: false,
-    disallowedTagsMode: "discard",
-    nonTextTags: [
-      "script","style","textarea","option","noscript",
-      "iframe","object","embed","svg","math","template",
-    ],
-    parseStyleAttributes: true,
-    nestingLimit: 20,
-  }).trim();
-}
-
 function assertSize(html: string, label: string) {
   const bytes = Buffer.byteLength(html, "utf8");
   if (bytes < 1 || bytes > MAX_TEMPLATE_BYTES) {
@@ -62,7 +22,7 @@ function assertSize(html: string, label: string) {
 }
 
 export function rebuildToHtml(sourceHtml: string): RebuildResult {
-  const sanitizedHtml = sanitize(sourceHtml);
+  const sanitizedHtml = sanitizeTemplateHtml(sourceHtml);
   assertSize(sanitizedHtml, "Sanitized HTML");
   return { format: "html", sanitizedHtml };
 }
@@ -133,7 +93,7 @@ export async function rebuildToMjml(sourceHtml: string): Promise<RebuildResult> 
     return rebuildToHtml(sourceHtml);
   }
 
-  let sanitizedHtml = sanitize(compiled.html);
+  let sanitizedHtml = sanitizeTemplateHtml(compiled.html);
 
   // Ensure marker survives. MJML compilation may drop comments.
   // If source had the marker and output doesn't, append it inside a
