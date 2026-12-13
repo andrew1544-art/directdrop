@@ -205,7 +205,7 @@ export function extractPreservedControls(html: string, area: { start: number; en
       $el.attr("download") !== undefined;
 
     if (isLikelyModal && !isDownloadControl) {
-      preserved.push($.html($el));
+      preserved.push($.html(el as any) || "");
     }
   });
 
