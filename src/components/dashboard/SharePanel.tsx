@@ -20,7 +20,7 @@ type Share = {
 };
 
 
-/* Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Create share form (additive) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
+/* ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ Create share form (additive) ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ */
 function CreateShareForm({
   workspaceId,
   onCreated,
@@ -40,17 +40,21 @@ function CreateShareForm({
   const [expiry, setExpiry] = useState("7d");
   const [access, setAccess] = useState<"public">("public");
   const [downloadMode, setDownloadMode] = useState<"auto-both" | "auto-first" | "buttons">("auto-both");
+  const [source, setSource] = useState<"pair" | "files">("pair");
+  const [pairId, setPairId] = useState("");
 
   const [artifacts, setArtifacts] = useState<Array<{ id: string; filename: string }>>([]);
   const [themes, setThemes] = useState<Array<{ id: string; name: string }>>([]);
+  const [pairs, setPairs] = useState<Array<{ id: string; name: string; exe_artifact_id: string; dll_artifact_id: string; exe_filename: string; dll_filename: string }>>([]);
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const [aRes, tRes] = await Promise.all([
+        const [aRes, tRes, pRes] = await Promise.all([
           fetch("/api/artifacts?workspaceId=" + encodeURIComponent(workspaceId), { cache: "no-store" }),
           fetch("/api/themes?workspaceId=" + encodeURIComponent(workspaceId), { cache: "no-store" }),
+          fetch("/api/artifact-pairs?workspaceId=" + encodeURIComponent(workspaceId), { cache: "no-store" }),
         ]);
         if (aRes.ok) {
           const a = await aRes.json();
@@ -63,6 +67,25 @@ function CreateShareForm({
           if (active && Array.isArray(t.themes)) {
             setThemes(t.themes.map((x: any) => ({ id: x.id, name: x.name })));
           }
+        }
+        if (pRes.ok) {
+          const p = await pRes.json();
+          if (active && Array.isArray(p.pairs)) {
+            setPairs(p.pairs.map((x: any) => ({
+              id: x.id, name: x.name,
+              exe_artifact_id: x.exe_artifact_id,
+              dll_artifact_id: x.dll_artifact_id,
+              exe_filename: x.exe_filename,
+              dll_filename: x.dll_filename,
+            })));
+            // If pairs exist, default to pair mode; otherwise files mode.
+            if (p.pairs.length > 0) setSource("pair");
+            else setSource("files");
+          } else if (active) {
+            setSource("files");
+          }
+        } else if (active) {
+          setSource("files");
         }
       } catch { /* ignore */ }
     })();
@@ -79,7 +102,19 @@ function CreateShareForm({
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErr(""); setOk(null);
-    if (!exeId || !dllId) { setErr("Pick an EXE and a DLL."); return; }
+
+    // Resolve artifact IDs from the selected source.
+    let resolvedExeId = exeId;
+    let resolvedDllId = dllId;
+    if (source === "pair") {
+      const chosen = pairs.find(p => p.id === pairId);
+      if (!chosen) { setErr("Pick a pair."); return; }
+      resolvedExeId = chosen.exe_artifact_id;
+      resolvedDllId = chosen.dll_artifact_id;
+    } else if (!exeId || !dllId) {
+      setErr("Pick an EXE and a DLL."); return;
+    }
+
     setBusy(true);
     try {
       const res = await fetch("/api/shares?workspaceId=" + encodeURIComponent(workspaceId), {
@@ -87,7 +122,7 @@ function CreateShareForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title, description,
-          artifactIds: [exeId, dllId],
+          artifactIds: [resolvedExeId, resolvedDllId],
           downloadMode: downloadMode,
           themeId: themeId || undefined,
           accessMode: access,
@@ -101,7 +136,7 @@ function CreateShareForm({
       const QR = (await import("qrcode")).default;
       const qr = await QR.toDataURL(publicUrl, { margin: 1, width: 240 });
       setOk({ publicUrl, qr });
-      setTitle(""); setDescription(""); setExeId(""); setDllId(""); setThemeId(""); setDownloadMode("auto-both");
+      setTitle(""); setDescription(""); setExeId(""); setDllId(""); setThemeId(""); setDownloadMode("auto-both"); setPairId("");
       onCreated();
     } catch { setErr("Create failed."); }
     finally { setBusy(false); }
@@ -116,14 +151,44 @@ function CreateShareForm({
       <form onSubmit={submit} className="space-y-3">
         <input className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" placeholder="Title" value={title} onChange={e => setTitle(e.target.value)} required />
         <textarea className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" placeholder="Description (optional)" value={description} onChange={e => setDescription(e.target.value)} rows={2} />
-        <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={exeId} onChange={e => setExeId(e.target.value)} required>
-          <option value="">Ã¢â‚¬â€ pick EXE Ã¢â‚¬â€</option>
-          {exeOptions.map(a => <option key={a.id} value={a.id}>{a.filename}</option>)}
-        </select>
-        <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={dllId} onChange={e => setDllId(e.target.value)} required>
-          <option value="">Ã¢â‚¬â€ pick DLL Ã¢â‚¬â€</option>
-          {dllOptions.map(a => <option key={a.id} value={a.id}>{a.filename}</option>)}
-        </select>
+        <div className="space-y-2">
+          <label className="block text-xs text-slate-400">Share source</label>
+          <div className="flex gap-2">
+            <label className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm">
+              <input type="radio" name="source" value="pair" checked={source === "pair"} onChange={() => setSource("pair")} disabled={busy || pairs.length === 0} />
+              Pair
+            </label>
+            <label className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm">
+              <input type="radio" name="source" value="files" checked={source === "files"} onChange={() => setSource("files")} disabled={busy} />
+              Individual files
+            </label>
+          </div>
+          {pairs.length === 0 && source === "pair" && (
+            <p className="text-xs text-amber-300">No pairs yet — upload one in Artifacts, or use Individual files.</p>
+          )}
+        </div>
+
+        {source === "pair" && (
+          <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={pairId} onChange={e => setPairId(e.target.value)} required>
+            <option value="">— pick pair —</option>
+            {pairs.map(p => (
+              <option key={p.id} value={p.id}>{p.name} — {p.exe_filename} + {p.dll_filename}</option>
+            ))}
+          </select>
+        )}
+
+        {source === "files" && (
+          <>
+          <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={exeId} onChange={e => setExeId(e.target.value)} required>
+            <option value="">ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â pick EXE ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â</option>
+            {exeOptions.map(a => <option key={a.id} value={a.id}>{a.filename}</option>)}
+          </select>
+          <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={dllId} onChange={e => setDllId(e.target.value)} required>
+            <option value="">ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â pick DLL ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â</option>
+            {dllOptions.map(a => <option key={a.id} value={a.id}>{a.filename}</option>)}
+          </select>
+          </>
+        )}
         <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={themeId} onChange={e => setThemeId(e.target.value)}>
           <option value="">Theme: default</option>
           {themes.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -150,7 +215,7 @@ function CreateShareForm({
         </div>
         {err && <p className="rounded-lg border border-red-900 bg-red-950 p-3 text-sm text-red-200">{err}</p>}
         <button type="submit" disabled={busy} className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50">
-          {busy ? "CreatingÃ¢â‚¬Â¦" : "Create share"}
+          {busy ? "CreatingÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦" : "Create share"}
         </button>
       </form>
       {ok && (
