@@ -127,6 +127,7 @@ function CreateShareForm({
           themeId: themeId || undefined,
           accessMode: access,
           expiresAt: expiresAt(),
+          ...(source === "pair" && pairId ? { pairId } : {}),
         }),
       });
       const data = await res.json();
@@ -199,7 +200,6 @@ function CreateShareForm({
             <option value="24h">Expires: 24 hours</option>
             <option value="7d">Expires: 7 days</option>
             <option value="30d">Expires: 30 days</option>
-            <option value="never">No expiry</option>
           </select>
           <select className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={access} onChange={e => setAccess(e.target.value as "public")}>
             <option value="public">Access: public</option>

@@ -69,13 +69,13 @@ export async function createShare(
 
         // If pairId is supplied, verify it belongs to this workspace and points
         // at artifacts we can see. Reject with 404 if not.
-        if ((input as any).pairId) {
+        if (input.pairId) {
             const pairCheck = await client.query(
                 `SELECT p.id, p.exe_artifact_id, p.dll_artifact_id
                    FROM artifact_pairs p
                   WHERE p.workspace_id = $1 AND p.id = $2
                   LIMIT 1`,
-                [workspaceId, (input as any).pairId]
+                [workspaceId, input.pairId]
             );
             if (pairCheck.rowCount !== 1) {
                 throw new ShareError(404, "Pair not found in this workspace.");
@@ -119,7 +119,8 @@ export async function createShare(
                 password_hash,
                 expires_at,
                 theme_id,
-                landing_config
+                landing_config,
+                artifact_pair_id
              )
              VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
              RETURNING
@@ -140,12 +141,12 @@ export async function createShare(
                 input.accessMode,
                 passwordHash,
                 input.expiresAt,
-                (input as any).themeId ?? null,
+                input.themeId ?? null,
                 {
                     ...((input as any).landingConfig ?? {}),
                     ...(input.downloadMode ? { downloadMode: input.downloadMode } : {}),
                 },
-                (input as any).pairId ?? null,
+                input.pairId ?? null,
             ]
         );
 
