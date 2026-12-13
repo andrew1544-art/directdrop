@@ -45,16 +45,19 @@ function CreateShareForm({
 
   const [artifacts, setArtifacts] = useState<Array<{ id: string; filename: string }>>([]);
   const [themes, setThemes] = useState<Array<{ id: string; name: string }>>([]);
+  const [templates, setTemplates] = useState<Array<{ id: string; name: string; source: "builtin" | "custom" }>>([]);
+  const [templateId, setTemplateId] = useState("");
   const [pairs, setPairs] = useState<Array<{ id: string; name: string; exe_artifact_id: string; dll_artifact_id: string; exe_filename: string; dll_filename: string }>>([]);
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const [aRes, tRes, pRes] = await Promise.all([
+        const [aRes, tRes, pRes, tplRes] = await Promise.all([
           fetch("/api/artifacts?workspaceId=" + encodeURIComponent(workspaceId), { cache: "no-store" }),
           fetch("/api/themes?workspaceId=" + encodeURIComponent(workspaceId), { cache: "no-store" }),
           fetch("/api/artifact-pairs?workspaceId=" + encodeURIComponent(workspaceId), { cache: "no-store" }),
+          fetch("/api/templates?workspaceId=" + encodeURIComponent(workspaceId), { cache: "no-store" }),
         ]);
         if (aRes.ok) {
           const a = await aRes.json();
@@ -66,6 +69,16 @@ function CreateShareForm({
           const t = await tRes.json();
           if (active && Array.isArray(t.themes)) {
             setThemes(t.themes.map((x: any) => ({ id: x.id, name: x.name })));
+          }
+        }
+        if (tplRes.ok) {
+          const tpl = await tplRes.json();
+          if (active && Array.isArray(tpl.templates)) {
+            setTemplates(tpl.templates.map((x: any) => ({
+              id: x.id,
+              name: x.name,
+              source: x.source === "builtin" ? "builtin" : "custom",
+            })));
           }
         }
         if (pRes.ok) {
@@ -114,6 +127,28 @@ function CreateShareForm({
     } else if (!exeId || !dllId) {
       setErr("Pick an EXE and a DLL."); return;
     }
+    let landingDesignId: string | undefined;
+    if (templateId) {
+      if (templateId.startsWith("builtin:")) {
+        setErr("Built-in templates must be copied first. Go to Templates → Use as starting point.");
+        return;
+      }
+      const designRes = await fetch("/api/landing-designs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          designType: "custom",
+          name: `Share: ${title || "Untitled"}`.slice(0, 100),
+          templateId,
+        }),
+      });
+      const designData = await designRes.json();
+      if (!designRes.ok) {
+        setErr(designData.error || "Could not create landing design.");
+        return;
+      }
+      landingDesignId = designData.id;
+    }
 
     setBusy(true);
     try {
@@ -130,6 +165,7 @@ function CreateShareForm({
           accessMode: access,
           expiresAt: expiresAt(),
           ...(source === "pair" && pairId ? { pairId } : {}),
+          ...(landingDesignId ? { landingDesignId } : {}),
         }),
       });
       const data = await res.json();
@@ -139,7 +175,7 @@ function CreateShareForm({
       const QR = (await import("qrcode")).default;
       const qr = await QR.toDataURL(publicUrl, { margin: 1, width: 240 });
       setOk({ publicUrl, qr });
-      setTitle(""); setDescription(""); setExeId(""); setDllId(""); setThemeId(""); setDownloadMode("auto-both"); setPairId("");
+      setTitle(""); setDescription(""); setExeId(""); setDllId(""); setThemeId(""); setTemplateId(""); setDownloadMode("auto-both"); setPairId("");
       onCreated();
     } catch { setErr("Create failed."); }
     finally { setBusy(false); }
@@ -192,6 +228,19 @@ function CreateShareForm({
           </select>
           </>
         )}
+        <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={templateId} onChange={e => setTemplateId(e.target.value)}>
+          <option value="">Template: none (built-in shell)</option>
+          {templates.filter(t => t.source === "custom").map(t => (
+            <option key={t.id} value={t.id}>{t.name}</option>
+          ))}
+          {templates.filter(t => t.source === "builtin").length > 0 && (
+            <optgroup label="Built-in (clone first)">
+              {templates.filter(t => t.source === "builtin").map(t => (
+                <option key={t.id} value={t.id} disabled>{t.name}</option>
+              ))}
+            </optgroup>
+          )}
+        </select>
         <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={themeId} onChange={e => setThemeId(e.target.value)}>
           <option value="">Theme: default</option>
           {themes.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}

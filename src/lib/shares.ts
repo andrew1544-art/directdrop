@@ -122,10 +122,11 @@ export async function createShare(
                 password_hash,
                 expires_at,
                 theme_id,
+                landing_design_id,
                 landing_config,
                 artifact_pair_id
              )
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
              RETURNING
                 id, public_id,
                 title,
@@ -145,6 +146,7 @@ export async function createShare(
                 passwordHash,
                 input.expiresAt,
                 input.themeId ?? null,
+                input.landingDesignId ?? null,
                 {
                     ...((input as any).landingConfig ?? {}),
                     ...(input.downloadMode ? { downloadMode: input.downloadMode } : {}),

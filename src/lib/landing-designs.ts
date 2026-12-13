@@ -337,3 +337,102 @@ export async function deleteLandingDesign(
         client.release();
     }
 }
+
+export interface CreateLandingDesignInput {
+  workspaceId: string;
+  userId: string;
+  designType: "theme" | "custom";
+  name: string;
+  themeId?: string;
+  templateId?: string;
+  logoImageId?: string;
+}
+
+/**
+ * Inserts a landing_designs row. Enforces the check constraint server-side:
+ *   design_type='theme'  => theme_id NOT NULL, template_id NULL
+ *   design_type='custom' => template_id NOT NULL, theme_id NULL
+ * Caller must pass name (1..100 chars), per landing_designs_name_check.
+ */
+export async function createLandingDesign(input: CreateLandingDesignInput): Promise<{ id: string }> {
+  const uuid = z.string().uuid();
+  if (!uuid.safeParse(input.workspaceId).success || !uuid.safeParse(input.userId).success) {
+    throw new Error("Invalid workspace/user reference.");
+  }
+  if (!input.name || input.name.length < 1 || input.name.length > 100) {
+    throw new Error("Design name must be 1..100 characters.");
+  }
+
+  if (input.designType === "theme") {
+    if (!input.themeId || input.templateId) {
+      throw new Error("theme design requires themeId, forbids templateId");
+    }
+  } else if (input.designType === "custom") {
+    if (!input.templateId || input.themeId) {
+      throw new Error("custom design requires templateId, forbids themeId");
+    }
+  } else {
+    throw new Error("Invalid design_type.");
+  }
+
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+
+    // Membership check
+    const m = await client.query(
+      `SELECT m.role FROM workspace_members m
+         JOIN users u ON u.id=m.user_id
+        WHERE m.workspace_id=$1 AND m.user_id=$2
+          AND m.role IN ('owner','admin') AND u.disabled=FALSE`,
+      [input.workspaceId, input.userId]
+    );
+    if (m.rowCount !== 1) throw new Error("Access denied.");
+
+    // Confirm referenced template/theme belongs to this workspace.
+    if (input.designType === "custom") {
+      const t = await client.query(
+        `SELECT 1 FROM custom_templates WHERE workspace_id=$1 AND id=$2`,
+        [input.workspaceId, input.templateId]
+      );
+      if (t.rowCount !== 1) throw new Error("Template not found in workspace.");
+    } else if (input.themeId) {
+      const th = await client.query(
+        `SELECT 1 FROM themes WHERE workspace_id=$1 AND id=$2`,
+        [input.workspaceId, input.themeId]
+      );
+      if (th.rowCount !== 1) throw new Error("Theme not found in workspace.");
+    }
+
+    const r = await client.query(
+      `INSERT INTO landing_designs(
+          workspace_id, created_by, name, design_type,
+          theme_id, template_id, logo_image_id, status
+       ) VALUES($1,$2,$3,$4,$5,$6,$7,'draft')
+       RETURNING id`,
+      [
+        input.workspaceId,
+        input.userId,
+        input.name,
+        input.designType,
+        input.themeId ?? null,
+        input.templateId ?? null,
+        input.logoImageId ?? null,
+      ]
+    );
+
+    await client.query(
+      `INSERT INTO audit_events(workspace_id, actor_id, action, outcome, metadata)
+       VALUES($1,$2,'landing_design.create','success',$3::jsonb)`,
+      [input.workspaceId, input.userId, JSON.stringify({ designId: r.rows[0].id, designType: input.designType })]
+    );
+
+    await client.query("COMMIT");
+    return { id: String(r.rows[0].id) };
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
+  } finally {
+    client.release();
+  }
+}
