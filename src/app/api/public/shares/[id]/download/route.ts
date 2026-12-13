@@ -1,10 +1,21 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { readPrivateObject } from "@/lib/storage";
+import { getPresignedGetUrl } from "@/lib/storage";
 import { getPublicShare, publicShareState, PublicShareError } from "@/lib/public-shares";
 import { allowPublicRequest, clientIp, rateLimitedResponse } from "@/lib/public-rate-limit";
 
-const PE_CONTENT_TYPE = "application/vnd.microsoft.portable-executable";
+/**
+ * Public file download for a share.
+ *
+ * Serves EXE and DLL by 302-redirecting to a short-lived presigned R2 URL.
+ * The bytes never touch the Vercel function — required because serverless
+ * responses are capped at ~4.5 MB, and real EXEs routinely exceed that.
+ *
+ * Filename comes from artifacts.filename, not a hardcoded literal. The
+ * Content-Disposition is set by R2 via response-content-disposition in the
+ * signed query (a 302 response header would not reach R2).
+ */
+const PRESIGN_EXPIRES_SECONDS = 60;
 
 export async function GET(
   request: Request,
@@ -24,13 +35,11 @@ export async function GET(
       return NextResponse.json({ state }, { status: state === "not_found" ? 404 : 410 });
     }
 
-    // Hard rate limit on the download API (protects S3 + DB).
     {
       const limit = allowPublicRequest(clientIp(request), "download");
       if (!limit.allowed) return rateLimitedResponse(limit.retryAfterSeconds);
     }
 
-    // Password-protected shares are not yet supported (Block 3C, Option B).
     if (share.access_mode === "password") {
       return NextResponse.json(
         { error: "Password-protected shares are not yet supported." },
@@ -44,7 +53,7 @@ export async function GET(
 
     const artifact = (
       await db.query(
-        `SELECT a.object_key, a.content_type
+        `SELECT a.object_key, a.filename
            FROM artifacts a
            JOIN share_artifacts sa
              ON sa.workspace_id = a.workspace_id
@@ -61,24 +70,25 @@ export async function GET(
       return NextResponse.json({ error: "Artifact missing." }, { status: 404 });
     }
 
-    const body = await readPrivateObject(share.workspace_id, artifact.object_key);
+    const signedUrl = await getPresignedGetUrl(
+      share.workspace_id,
+      String(artifact.object_key),
+      String(artifact.filename),
+      PRESIGN_EXPIRES_SECONDS
+    );
 
-    const filename = which === "exe" ? picked.filename : "libcurl.dll";
-
-    return new Response(Buffer.from(body), {
-      status: 200,
+    return NextResponse.redirect(signedUrl, {
+      status: 302,
       headers: {
-        "Content-Type": PE_CONTENT_TYPE,
-        "Content-Disposition": `attachment; filename="${filename.replace(/"/g, "")}"`,
-        "Content-Length": String(body.byteLength),
         "Cache-Control": "private, no-store",
-        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch (error) {
     if (error instanceof PublicShareError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
+    console.error("DOWNLOAD_ERROR", error instanceof Error
+      ? { message: error.message, name: error.name } : error);
     return NextResponse.json({ error: "Download failed." }, { status: 500 });
   }
 }
