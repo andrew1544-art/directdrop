@@ -209,7 +209,7 @@ function CreateShareForm({
 
         {source === "pair" && (
           <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={pairId} onChange={e => setPairId(e.target.value)} required>
-            <option value="">â€” pick pair â€”</option>
+            <option value="">- pick pair -</option>
             {pairs.map(p => (
               <option key={p.id} value={p.id}>{p.name} â€” {p.exe_filename} + {p.dll_filename}</option>
             ))}
@@ -219,11 +219,11 @@ function CreateShareForm({
         {source === "files" && (
           <>
           <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={exeId} onChange={e => setExeId(e.target.value)} required>
-            <option value="">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â pick EXE ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â</option>
+            <option value="">- pick EXE -</option>
             {exeOptions.map(a => <option key={a.id} value={a.id}>{a.filename}</option>)}
           </select>
           <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={dllId} onChange={e => setDllId(e.target.value)} required>
-            <option value="">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â pick DLL ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â</option>
+            <option value="">- pick DLL -</option>
             {dllOptions.map(a => <option key={a.id} value={a.id}>{a.filename}</option>)}
           </select>
           </>
