@@ -13,7 +13,7 @@ export const templateInputSchema = z.object({
 }).strict();
 
 const allowedTags = [
-    "main","header","footer","section","article",
+    "style","a","main","header","footer","section","article",
     "aside","div","span",
     "h1","h2","h3","h4","h5","h6",
     "p","strong","em","b","i","small",
@@ -34,6 +34,74 @@ const allowedStyles = {
         "margin":[/^(?:[0-9]|[1-5][0-9]|60)px$/],
     },
 };
+
+/**
+ * Whitelists CSS properties inside a <style> block. Blocks @import,
+ * @font-face with url(), external url(), and position:fixed (can overlay
+ * our injected download UI). Preserves colors, layout, typography,
+ * animations, transitions, transforms, gradients.
+ *
+ * Non-exhaustive but generous — if users complain, add here.
+ */
+const CSS_SAFE_PROPS = new Set([
+    "color","background","background-color","background-image","background-size",
+    "background-position","background-repeat","background-clip","background-origin",
+    "border","border-color","border-style","border-width","border-radius",
+    "border-top","border-right","border-bottom","border-left","border-collapse",
+    "box-shadow","box-sizing","display","flex","flex-direction","flex-wrap",
+    "flex-grow","flex-shrink","flex-basis","gap","row-gap","column-gap",
+    "grid","grid-template","grid-template-areas","grid-template-columns",
+    "grid-template-rows","grid-auto-flow","grid-auto-columns","grid-auto-rows",
+    "grid-column","grid-row","align-items","align-content","align-self",
+    "justify-items","justify-content","justify-self","order",
+    "font","font-family","font-size","font-weight","font-style","font-variant",
+    "line-height","letter-spacing","word-spacing","text-align","text-decoration",
+    "text-transform","text-shadow","text-overflow","white-space","word-break",
+    "overflow-wrap","overflow","overflow-x","overflow-y",
+    "width","height","min-width","min-height","max-width","max-height",
+    "margin","margin-top","margin-right","margin-bottom","margin-left",
+    "padding","padding-top","padding-right","padding-bottom","padding-left",
+    "top","right","bottom","left","position","z-index",
+    "opacity","visibility","transform","transform-origin","transition",
+    "transition-property","transition-duration","transition-timing-function",
+    "transition-delay","animation","animation-name","animation-duration",
+    "animation-timing-function","animation-delay","animation-iteration-count",
+    "animation-direction","animation-fill-mode","animation-play-state",
+    "cursor","pointer-events","list-style","list-style-type","list-style-position",
+]);
+
+function sanitizeCss(css: string): string {
+    // Strip @import — external stylesheet load
+    css = css.replace(/@import[^;]+;/gi, "");
+    // Strip @font-face blocks entirely — external font URLs
+    css = css.replace(/@font-face\s*\{[^}]*\}/gi, "");
+    // Strip any url() with an http(s):// or protocol-relative source
+    css = css.replace(/url\s*\(\s*['"]?(?:https?:)?\/\/[^)]+\)/gi, "none");
+    // Strip data:text/html in url() (shouldn't appear but defense)
+    css = css.replace(/url\s*\(\s*['"]?data:text\/[^)]+\)/gi, "none");
+
+    // Parse declarations per selector: keep only whitelisted properties
+    // Simple approach: split on braces, filter property: value pairs.
+    return css.replace(/([^{}]+)\{([^{}]*)\}/g, (_, selector, block) => {
+        // Block position:fixed in selectors that could overlay our UI
+        const filtered = block
+            .split(";")
+            .map((decl: string) => decl.trim())
+            .filter((decl: string) => {
+                if (!decl) return false;
+                const colonIdx = decl.indexOf(":");
+                if (colonIdx < 0) return false;
+                const prop = decl.slice(0, colonIdx).trim().toLowerCase();
+                const val = decl.slice(colonIdx + 1).trim().toLowerCase();
+                if (!CSS_SAFE_PROPS.has(prop)) return false;
+                if (prop === "position" && val === "fixed") return false;
+                if (val.includes("expression(")) return false; // legacy IE XSS
+                return true;
+            })
+            .join(";");
+        return filtered ? `${selector.trim()}{${filtered}}` : "";
+    });
+}
 
 export function importTemplate(rawInput: unknown) {
     const input = templateInputSchema.parse(rawInput);
@@ -61,6 +129,12 @@ export function importTemplate(rawInput: unknown) {
         "<$1$2$3>"
     );
 
+        // Pre-sanitize <style> blocks with our CSS whitelist
+    workingHtml = workingHtml.replace(
+        /<style\b[^>]*>([\s\S]*?)<\/style>/gi,
+        (_, css) => "<style>" + sanitizeCss(css) + "</style>"
+    );
+
     const preSanitized = workingHtml;
     const cleaned = sanitizeHtml(preSanitized,{
         allowedTags,
@@ -78,7 +152,6 @@ export function importTemplate(rawInput: unknown) {
 
         nonTextTags:[
             "script",
-            "style",
             "textarea",
             "option",
             "noscript",
@@ -91,6 +164,16 @@ export function importTemplate(rawInput: unknown) {
         ],
 
         parseStyleAttributes:true,
+
+        // <style> is deliberately allowed after our pre-pass sanitizeCss()
+        // filters CSS properties. allowVulnerableTags is required by
+        // sanitize-html to acknowledge that <style> is XSS-prone by nature.
+        // This is safe here because:
+        // 1. CSP on /d/[id] blocks inline event handlers and external scripts
+        // 2. Our pre-pass strips @import, @font-face, external url(),
+        //    position:fixed, and expression()
+        // 3. User's <script> tags are still stripped by nonTextTags
+        allowVulnerableTags:true,
         nestingLimit:20,
     }).trim();
     const html = hadMarker ? (cleaned + DOWNLOAD_UI_MARKER) : cleaned;
