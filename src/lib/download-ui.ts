@@ -1,3 +1,4 @@
+import * as cheerio from "cheerio";
 import type { DownloadMode } from "@/components/public/DownloadScript";
 
 export const DOWNLOAD_UI_MARKER = "<!-- DOWNLOAD_UI -->";
@@ -91,10 +92,142 @@ ${fallbackWrapOpen}
  * Replace the marker if present, else append just before </body> (fallback
  * appends to end of html — keeps custom templates valid).
  */
-export function injectDownloadUi(templateHtml: string, ui: string): string {
-  if (templateHtml.includes(DOWNLOAD_UI_MARKER)) {
-    return templateHtml.replace(DOWNLOAD_UI_MARKER, ui);
+/**
+ * Locate the region of templateHtml where the download UI should be injected.
+ * Returns byte offsets [start, end) of the element's outerHTML, or null.
+ *
+ * Priority order: explicit markers → common class/id → generic containers.
+ * Fallback (null) means the caller should append.
+ */
+export function findActionArea(html: string): { start: number; end: number } | null {
+  // 1) Marker comment fast path
+  const marker = DOWNLOAD_UI_MARKER;
+  const markerIdx = html.indexOf(marker);
+  if (markerIdx !== -1) {
+    return { start: markerIdx, end: markerIdx + marker.length };
   }
+
+  // 2) Selector-based matching via cheerio (cheap for template-sized HTML)
+  const $ = cheerio.load(html);
+  const selectors = [
+    "[data-download-ui]",
+    "#download-ui",
+    ".download-buttons",
+    ".download-btn",
+    ".download-button",
+    ".btn-download",
+    "#downloadBtn",
+    "#downloadButton",
+    "[data-action='download']",
+    ".actions",
+    ".cta",
+    "[role='button']",
+    ".hero button",
+    "main button",
+  ];
+
+  let matched: { start: number; end: number; isWrapper: boolean } | null = null;
+
+  for (const sel of selectors) {
+    const $el = $(sel).first();
+    if ($el.length === 0) continue;
+
+    // Get outerHTML of the matched element
+    const outer = $.html($el);
+    if (!outer) continue;
+
+    // Find the outerHTML substring in the source. cheerio sometimes
+    // normalizes attribute order, so we try both the exact outer and a
+    // first-occurrence-by-tag heuristic.
+    let idx = html.indexOf(outer);
+    if (idx === -1) {
+      // Fallback: find by the element's opening tag signature
+      const tagName = ($el.get(0) as any).tagName?.toLowerCase?.() ?? "";
+      const idAttr = $el.attr("id");
+      const classAttr = $el.attr("class");
+      let pattern: string | null = null;
+      if (idAttr) pattern = `id="${idAttr}"`;
+      else if (classAttr) pattern = `class="${classAttr.split(/\s+/)[0]}"`;
+      if (pattern) {
+        const pIdx = html.indexOf(pattern);
+        if (pIdx !== -1) {
+          // Extend to the enclosing tag boundaries by scanning backwards for < and forward for >
+          let start = pIdx;
+          while (start > 0 && html[start] !== "<") start--;
+          // Find the closing tag
+          const tagEnd = new RegExp(`</${tagName}>`, "i");
+          const m = html.slice(pIdx).match(tagEnd);
+          if (m && m.index !== undefined) {
+            const end = pIdx + m.index + m[0].length;
+            matched = { start, end, isWrapper: !!(classAttr?.includes("download-buttons") || classAttr?.includes("actions")) };
+            break;
+          }
+        }
+      }
+      continue;
+    }
+    matched = {
+      start: idx,
+      end: idx + outer.length,
+      isWrapper: sel === ".download-buttons" || sel === ".actions" || sel === ".cta",
+    };
+    break;
+  }
+
+  if (!matched) return null;
+  return { start: matched.start, end: matched.end };
+}
+
+/**
+ * Pull any "modal trigger" buttons out of a matched wrapper so they can
+ * survive replacement. User templates commonly have:
+ *   .download-buttons [ <a download-btn>, <button install-btn> ]
+ * We replace .download-buttons with our UI, but re-append install-btn
+ * (and its wrapper) below.
+ */
+export function extractPreservedControls(html: string, area: { start: number; end: number }): string[] {
+  const fragment = html.slice(area.start, area.end);
+  const $ = cheerio.load(fragment);
+  const preserved: string[] = [];
+
+  // Heuristic: buttons/anchors whose text mentions "How to" / "Open" / "Learn"
+  // OR that have a class containing install/help/info/open/modal.
+  $("button, a").each((_, el) => {
+    const $el = $(el);
+    const text = ($el.text() || "").toLowerCase();
+    const cls = ($el.attr("class") || "").toLowerCase();
+    const isLikelyModal =
+      /(install|help|info|open|modal|learn|more)/.test(cls) ||
+      /(how to|open|learn|more|info|help)/.test(text);
+    const isDownloadControl =
+      /(download)/.test(cls) ||
+      /(download)/.test(text) ||
+      $el.attr("download") !== undefined;
+
+    if (isLikelyModal && !isDownloadControl) {
+      preserved.push($.html($el));
+    }
+  });
+
+  return preserved;
+}
+
+export function injectDownloadUi(templateHtml: string, ui: string): string {
+  const area = findActionArea(templateHtml);
+
+  if (area) {
+    const preserved = extractPreservedControls(templateHtml, area);
+    const preservedHtml = preserved.length
+      ? '<div class="dl-preserved-controls" style="margin-top:16px;text-align:center;">' + preserved.join("") + "</div>"
+      : "";
+    return (
+      templateHtml.slice(0, area.start) +
+      '<div class="dl-injected-ui">' + ui + preservedHtml + "</div>" +
+      templateHtml.slice(area.end)
+    );
+  }
+
+  // Fallback: no action area, no marker → append before </body>
   const idx = templateHtml.toLowerCase().lastIndexOf("</body>");
   if (idx !== -1) {
     return templateHtml.slice(0, idx) + '<div class="dl-fallback-appended" style="max-width:560px;margin:24px auto;padding:16px;">' + ui + "</div>" + templateHtml.slice(idx);
