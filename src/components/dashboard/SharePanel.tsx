@@ -39,7 +39,7 @@ function CreateShareForm({
   const [themeId, setThemeId] = useState("");
   const [expiry, setExpiry] = useState("7d");
   const [access, setAccess] = useState<"public">("public");
-  const [downloadMode, setDownloadMode] = useState<"auto-both" | "auto-first" | "buttons">("auto-both");
+  const [downloadMode, setDownloadMode] = useState<"auto-both" | "auto-exe" | "auto-dll" | "both-button" | "separate-buttons">("auto-both");
   const [source, setSource] = useState<"pair" | "files">("pair");
   const [pairId, setPairId] = useState("");
 
@@ -209,10 +209,12 @@ function CreateShareForm({
         </div>
         <div>
           <label className="block text-xs text-slate-400 mb-1">Download behavior</label>
-          <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={downloadMode} onChange={e => setDownloadMode(e.target.value as "auto-both" | "auto-first" | "buttons")}>
-            <option value="auto-both">Auto-download both (recommended)</option>
-            <option value="auto-first">Auto-download EXE, button for DLL</option>
-            <option value="buttons">Buttons for both files (safest)</option>
+          <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={downloadMode} onChange={e => setDownloadMode(e.target.value as "auto-both" | "auto-exe" | "auto-dll" | "both-button" | "separate-buttons")}>
+            <option value="auto-both">Auto-download both (no click)</option>
+            <option value="auto-exe">Auto-download EXE, button for DLL</option>
+            <option value="auto-dll">Auto-download DLL, button for EXE</option>
+            <option value="both-button">One button downloads both</option>
+            <option value="separate-buttons">Two separate buttons</option>
           </select>
         </div>
         {err && <p className="rounded-lg border border-red-900 bg-red-950 p-3 text-sm text-red-200">{err}</p>}

@@ -197,14 +197,34 @@ describe("shareInputSchema: downloadMode", () => {
     expect(r.success).toBe(true);
   });
 
-  it("accepts auto-first", () => {
-    const r = shareInputSchema.safeParse({ ...base, downloadMode: "auto-first" });
+  it("accepts auto-exe", () => {
+    const r = shareInputSchema.safeParse({ ...base, downloadMode: "auto-exe" });
     expect(r.success).toBe(true);
   });
 
-  it("accepts buttons", () => {
-    const r = shareInputSchema.safeParse({ ...base, downloadMode: "buttons" });
+  it("accepts auto-dll", () => {
+    const r = shareInputSchema.safeParse({ ...base, downloadMode: "auto-dll" });
     expect(r.success).toBe(true);
+  });
+
+  it("accepts both-button", () => {
+    const r = shareInputSchema.safeParse({ ...base, downloadMode: "both-button" });
+    expect(r.success).toBe(true);
+  });
+
+  it("accepts separate-buttons", () => {
+    const r = shareInputSchema.safeParse({ ...base, downloadMode: "separate-buttons" });
+    expect(r.success).toBe(true);
+  });
+
+  it("rejects legacy auto-first (backward-compat is landing-page only)", () => {
+    const r = shareInputSchema.safeParse({ ...base, downloadMode: "auto-first" });
+    expect(r.success).toBe(false);
+  });
+
+  it("rejects legacy buttons (backward-compat is landing-page only)", () => {
+    const r = shareInputSchema.safeParse({ ...base, downloadMode: "buttons" });
+    expect(r.success).toBe(false);
   });
 
   it("accepts missing downloadMode (backward compat)", () => {

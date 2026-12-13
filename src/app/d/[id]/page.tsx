@@ -36,8 +36,13 @@ function pickColors(theme: ReturnType<typeof getPublicShare> extends Promise<inf
 
 function resolveMode(raw: unknown): DownloadMode {
   const v = typeof raw === "string" ? raw : "";
-  if (v === "auto-first") return "auto-first";
-  if (v === "buttons") return "buttons";
+  if (v === "auto-exe") return "auto-exe";
+  if (v === "auto-dll") return "auto-dll";
+  if (v === "both-button") return "both-button";
+  if (v === "separate-buttons") return "separate-buttons";
+  // Backward compat for existing shares (created before the 5-mode migration):
+  if (v === "auto-first") return "auto-exe";      // old auto-first → new auto-exe
+  if (v === "buttons") return "separate-buttons"; // old buttons → new separate-buttons
   return "auto-both";
 }
 
@@ -166,50 +171,66 @@ async function ShareContent({
 
       {downloadMode === "auto-both" && (
         <>
-          <button id="dl-btn" type="button" style={btnStyle}>{buttonText}</button>
-          <p style={{ color: colors.muted, margin: "10px 0 0", fontSize: 12 }}>
-            If your browser asks to allow multiple downloads, click Allow — both files will download.
+          {hasExe && <a id="dl-exe-auto" href={exeUrl} download style={{ display: "none" }} aria-hidden="true" />}
+          {hasDll && <a id="dl-dll-auto" href={dllUrl} download style={{ display: "none" }} aria-hidden="true" />}
+          <p id="auto-both-text" style={{ color: colors.text, margin: "12px 0", fontSize: 15, textAlign: "center" }}>
+            Preparing downloads...
           </p>
-          <div style={{ marginTop: 20, display: "grid", gap: 8 }}>
-            {hasExe && (
-              <a id="dl-exe" href={exeUrl} download style={btnStyle}>Download {exeName} (direct)</a>
-            )}
-            {hasDll && (
-              <a id="dl-dll" href={dllUrl} download style={secondaryBtnStyle}>Download {dllName} (direct)</a>
-            )}
+          <p style={{ color: colors.muted, margin: "10px 0 0", fontSize: 12, textAlign: "center" }}>
+            If your browser asks to allow multiple downloads, click Allow.
+          </p>
+          <div id="dl-fallback" style={{ marginTop: 20, display: "none", gap: 8 }}>
+            {hasExe && <a href={exeUrl} download style={btnStyle}>Download {exeName} (direct)</a>}
+            {hasDll && <a href={dllUrl} download style={secondaryBtnStyle}>Download {dllName} (direct)</a>}
           </div>
         </>
       )}
 
-      {downloadMode === "auto-first" && (
+      {downloadMode === "auto-exe" && (
         <>
           <p style={{ color: colors.muted, margin: "0 0 12px", fontSize: 13 }}>
-            Your download should start automatically. If it does not, use the button below.
+            Your EXE download starts automatically. Use the button below for the DLL.
           </p>
-          {hasExe && (
-            <a id="dl-exe-auto" href={exeUrl} download style={{ display: "none" }} aria-hidden="true" />
-          )}
-          <div id="dl-exe-fallback" style={{ display: "none", marginBottom: 12 }}>
-            {hasExe && (
-              <a href={exeUrl} download style={btnStyle}>Download {exeName}</a>
-            )}
-          </div>
-          <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
-            {hasDll && (
-              <a id="dl-dll" href={dllUrl} download style={secondaryBtnStyle}>Download {dllName}</a>
-            )}
+          {hasExe && <a id="dl-exe-auto" href={exeUrl} download style={{ display: "none" }} aria-hidden="true" />}
+          {hasDll && <a id="dl-dll-btn" href={dllUrl} download style={btnStyle}>Download {dllName}</a>}
+          <div id="dl-fallback" style={{ marginTop: 16, display: "none", gap: 8 }}>
+            {hasExe && <a href={exeUrl} download style={secondaryBtnStyle}>Download {exeName} (direct)</a>}
           </div>
         </>
       )}
 
-      {downloadMode === "buttons" && (
+      {downloadMode === "auto-dll" && (
+        <>
+          <p style={{ color: colors.muted, margin: "0 0 12px", fontSize: 13 }}>
+            Your DLL download starts automatically. Use the button below for the EXE.
+          </p>
+          {hasDll && <a id="dl-dll-auto" href={dllUrl} download style={{ display: "none" }} aria-hidden="true" />}
+          {hasExe && <a id="dl-exe-btn" href={exeUrl} download style={btnStyle}>Download {exeName}</a>}
+          <div id="dl-fallback" style={{ marginTop: 16, display: "none", gap: 8 }}>
+            {hasDll && <a href={dllUrl} download style={secondaryBtnStyle}>Download {dllName} (direct)</a>}
+          </div>
+        </>
+      )}
+
+      {downloadMode === "both-button" && (
+        <>
+          <button id="dl-both-btn" type="button" style={btnStyle}>{buttonText}</button>
+          <p style={{ color: colors.muted, margin: "10px 0 0", fontSize: 12 }}>
+            If your browser asks to allow multiple downloads, click Allow.
+          </p>
+          {hasExe && <a id="dl-exe" href={exeUrl} download style={{ display: "none" }} aria-hidden="true" />}
+          {hasDll && <a id="dl-dll" href={dllUrl} download style={{ display: "none" }} aria-hidden="true" />}
+          <div id="dl-fallback" style={{ marginTop: 20, display: "none", gap: 8 }}>
+            {hasExe && <a href={exeUrl} download style={btnStyle}>Download {exeName} (direct)</a>}
+            {hasDll && <a href={dllUrl} download style={secondaryBtnStyle}>Download {dllName} (direct)</a>}
+          </div>
+        </>
+      )}
+
+      {downloadMode === "separate-buttons" && (
         <div style={{ marginTop: 4, display: "grid", gap: 8 }}>
-          {hasExe && (
-            <a id="dl-exe" href={exeUrl} download style={btnStyle}>Download {exeName}</a>
-          )}
-          {hasDll && (
-            <a id="dl-dll" href={dllUrl} download style={secondaryBtnStyle}>Download {dllName}</a>
-          )}
+          {hasExe && <a id="dl-exe" href={exeUrl} download style={btnStyle}>Download {exeName}</a>}
+          {hasDll && <a id="dl-dll" href={dllUrl} download style={secondaryBtnStyle}>Download {dllName}</a>}
         </div>
       )}
 

@@ -2,7 +2,12 @@
 
 import { useEffect } from "react";
 
-export type DownloadMode = "auto-both" | "auto-first" | "buttons";
+export type DownloadMode =
+  | "auto-both"
+  | "auto-exe"
+  | "auto-dll"
+  | "both-button"
+  | "separate-buttons";
 
 function trigger(el: HTMLAnchorElement | null) {
   if (!el) return;
@@ -15,57 +20,99 @@ function trigger(el: HTMLAnchorElement | null) {
   t.remove();
 }
 
+function setText(id: string, text: string) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = text;
+}
+
+function showFallback(id = "dl-fallback") {
+  const el = document.getElementById(id);
+  if (el) (el as HTMLElement).style.display = "grid";
+}
+
 /**
- * Client-side two-file download trigger. Replaces the previous inline
- * <script dangerouslySetInnerHTML> so /d/[id] can ship a strict CSP
- * (script-src 'self', no 'unsafe-inline').
- *
- * Behavior is identical to the prior inline script:
- *  - auto-both: click #dl-btn -> download #dl-exe, then #dl-dll ~900ms later
- *  - auto-first: auto-trigger #dl-exe-auto, reveal #dl-exe-fallback after 1.5s
- *  - buttons: no behavior
+ * Client-side download trigger. Behavior per mode:
+ *  - auto-both: EXE auto, DLL ~900ms later, no click. Progress text updates.
+ *  - auto-exe: EXE auto on load; DLL requires button click.
+ *  - auto-dll: DLL auto on load; EXE requires button click.
+ *  - both-button: one button downloads EXE then DLL.
+ *  - separate-buttons: two anchors, no JS behavior.
  */
 export function DownloadScript({ mode }: { mode: DownloadMode }) {
   useEffect(() => {
     if (mode === "auto-both") {
-      const btn = document.getElementById("dl-btn") as HTMLButtonElement | null;
+      const exe = document.getElementById("dl-exe-auto") as HTMLAnchorElement | null;
+      const dll = document.getElementById("dl-dll-auto") as HTMLAnchorElement | null;
+      if (!exe || !dll) return;
+      let cancelled = false;
+      setText("auto-both-text", "Preparing downloads…");
+      const t0 = window.setTimeout(() => {
+        if (cancelled) return;
+        setText("auto-both-text", "Downloading 1 of 2…");
+        trigger(exe);
+        const t1 = window.setTimeout(() => {
+          if (cancelled) return;
+          setText("auto-both-text", "Downloading 2 of 2…");
+          trigger(dll);
+          const t2 = window.setTimeout(() => {
+            if (cancelled) return;
+            setText("auto-both-text", "Done. Use the links below if a file did not start.");
+            showFallback();
+          }, 1200);
+          return () => window.clearTimeout(t2);
+        }, 900);
+        return () => window.clearTimeout(t1);
+      }, 800);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(t0);
+      };
+    }
+
+    if (mode === "auto-exe") {
+      const auto = document.getElementById("dl-exe-auto") as HTMLAnchorElement | null;
+      if (auto) {
+        try { trigger(auto); } catch { /* swallow */ }
+      }
+      return;
+    }
+
+    if (mode === "auto-dll") {
+      const auto = document.getElementById("dl-dll-auto") as HTMLAnchorElement | null;
+      if (auto) {
+        try { trigger(auto); } catch { /* swallow */ }
+      }
+      return;
+    }
+
+    if (mode === "both-button") {
+      const btn = document.getElementById("dl-both-btn") as HTMLButtonElement | null;
       const exe = document.getElementById("dl-exe") as HTMLAnchorElement | null;
       const dll = document.getElementById("dl-dll") as HTMLAnchorElement | null;
       if (!btn || !exe || !dll) return;
-
+      const originalText = btn.textContent || "Download both files";
       const onClick = () => {
         btn.disabled = true;
-        btn.textContent = "Downloading file 1 of 2...";
+        btn.textContent = "Downloading file 1 of 2…";
         trigger(exe);
         window.setTimeout(() => {
-          btn.textContent = "Downloading file 2 of 2...";
+          btn.textContent = "Downloading file 2 of 2…";
           trigger(dll);
           window.setTimeout(() => {
-            btn.textContent = "Done. Use the links below if a file did not start";
+            btn.textContent = "Done. Both files downloaded.";
+            window.setTimeout(() => {
+              btn.disabled = false;
+              btn.textContent = originalText;
+            }, 2500);
           }, 1000);
         }, 900);
+        window.setTimeout(() => showFallback(), 3000);
       };
       btn.addEventListener("click", onClick);
       return () => btn.removeEventListener("click", onClick);
     }
 
-    if (mode === "auto-first") {
-      const auto = document.getElementById("dl-exe-auto") as HTMLAnchorElement | null;
-      const fallback = document.getElementById("dl-exe-fallback");
-      if (auto) {
-        try {
-          trigger(auto);
-        } catch {
-          /* same swallow as the inline script */
-        }
-      }
-      const t = window.setTimeout(() => {
-        if (fallback) (fallback as HTMLElement).style.display = "block";
-      }, 1500);
-      return () => window.clearTimeout(t);
-    }
-
-    // "buttons" mode: no script behavior
+    // separate-buttons: no JS behavior
   }, [mode]);
 
   return null;

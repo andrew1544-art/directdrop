@@ -9,7 +9,7 @@ export const shareInputSchema = z.object({
     password: z.string().optional(),
     expiresAt: z.string().datetime({ offset: true }),
     artifactIds: z.array(z.string().uuid()).min(1).max(20),
-    downloadMode: z.enum(["auto-both", "auto-first", "buttons"]).optional(),
+    downloadMode: z.enum(["auto-both", "auto-exe", "auto-dll", "both-button", "separate-buttons"]).optional(),
     pairId: z.string().uuid().optional(),
     themeId: z.string().uuid().optional(),
 }).strict().superRefine((input, ctx) => {
