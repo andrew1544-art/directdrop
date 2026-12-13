@@ -46,14 +46,27 @@ export function importTemplate(rawInput: unknown) {
     }
 
     const hadMarker = input.html.includes(DOWNLOAD_UI_MARKER);
-    const preSanitized = hadMarker
+    let workingHtml = hadMarker
         ? input.html.split(DOWNLOAD_UI_MARKER).join("")
         : input.html;
+
+    // Normalize escaped-tag text: users frequently copy HTML snippets that
+    // contain literal "&lt;strong&gt;" instead of "<strong>". For tags in our
+    // allowlist, decode once so the sanitizer sees real tags (which it will
+    // keep) instead of text (which renders as escaped). Tags NOT in the
+    // allowlist stay encoded and are then discarded by the sanitizer.
+    const decodableTags = allowedTags.join("|");
+    workingHtml = workingHtml.replace(
+        new RegExp("&lt;(\/?)(" + decodableTags + ")((?:\\s+[^&]*?)?)&gt;", "g"),
+        "<$1$2$3>"
+    );
+
+    const preSanitized = workingHtml;
     const cleaned = sanitizeHtml(preSanitized,{
         allowedTags,
 
         allowedAttributes:{
-            "*":["style"],
+            "*":["style","class","id"],
         },
 
         allowedStyles,
