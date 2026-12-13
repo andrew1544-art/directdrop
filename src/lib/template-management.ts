@@ -309,12 +309,31 @@ export async function manageTemplate(
             );
 
         } else {
+            // Delete cascade: landing_designs.template_id has ON DELETE RESTRICT,
+            // so any design referencing this template must be removed first or
+            // the template DELETE fails with 23503. shares.landing_design_id is
+            // ON DELETE SET NULL, so those shares survive (rendering as the
+            // built-in shell) instead of being lost.
+            const deletedDesigns = await client.query(
+                `DELETE FROM landing_designs
+                 WHERE workspace_id = $1 AND template_id = $2
+                 RETURNING id`,
+                [workspaceId, input.templateId]
+            );
+            const deletedDesignCount = deletedDesigns.rowCount ?? 0;
+
             result = await client.query(
                 `DELETE FROM custom_templates
                  WHERE workspace_id=$1 AND id=$2
                  RETURNING id,name`,
                 [workspaceId,input.templateId]
             );
+
+            // Attach count so the response can report how many designs were
+            // removed alongside the template. Not used by the current client
+            // but harmless and useful for audit logs.
+            (result as unknown as { designsDeleted?: number }).designsDeleted =
+                deletedDesignCount;
         }
 
         if (result.rowCount !== 1) {
@@ -347,6 +366,8 @@ export async function manageTemplate(
         return {
             action:input.action,
             template:result.rows[0],
+            designsDeleted:
+                (result as unknown as { designsDeleted?: number }).designsDeleted,
         };
 
     } catch(error) {
