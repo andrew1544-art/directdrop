@@ -220,9 +220,25 @@ export function injectDownloadUi(templateHtml: string, ui: string): string {
     const preservedHtml = preserved.length
       ? '<div class="dl-preserved-controls" style="margin-top:16px;text-align:center;">' + preserved.join("") + "</div>"
       : "";
+
+    // Carry the matched element's class forward to our wrapper so the user's
+    // CSS (e.g. .download-buttons { display:flex; flex-direction:column;
+    // align-items:center; gap:1.2rem }) still applies. Without this, the
+    // injected UI loses its centering and falls out of the hero's middle.
+    // Only do this for container tags (div/section/nav/...): preserving a
+    // leaf class like .download-btn on our <div> wrapper would apply
+    // anchor-specific styling to a div and produce broken layout.
+    const matched = templateHtml.slice(area.start, area.end);
+    const tagMatch = matched.match(/^<([a-zA-Z][a-zA-Z0-9]*)/);
+    const tag = tagMatch ? tagMatch[1].toLowerCase() : "";
+    const isContainer = ["div","section","nav","article","main","header","footer","aside"].includes(tag);
+    const classMatch = isContainer ? matched.match(/^<[a-zA-Z][a-zA-Z0-9]*[^>]*\bclass\s*=\s*"([^"]+)"/) : null;
+    const userClass = classMatch ? classMatch[1].trim() : "";
+    const wrapperClass = userClass ? `dl-injected-ui ${userClass}` : "dl-injected-ui";
+
     return (
       templateHtml.slice(0, area.start) +
-      '<div class="dl-injected-ui">' + ui + preservedHtml + "</div>" +
+      `<div class="${wrapperClass}">` + ui + preservedHtml + "</div>" +
       templateHtml.slice(area.end)
     );
   }
