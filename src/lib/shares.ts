@@ -88,7 +88,10 @@ export async function createShare(
              JOIN workspaces w ON w.id = a.workspace_id
              WHERE a.workspace_id=$1
                AND a.id=ANY($2::uuid[])
-               AND a.scan_status='clean'
+               AND (
+                    a.scan_status='clean'
+                    OR (a.scan_status='skipped' AND $3::boolean = true)
+               )
                AND a.distribution_status='approved'
                AND (
                     a.signature_status='verified'
@@ -96,7 +99,7 @@ export async function createShare(
                         AND a.signature_status IN ('unsigned','pending'))
                )
              FOR SHARE OF a`,
-            [workspaceId,input.artifactIds]
+            [workspaceId,input.artifactIds,process.env.HOSTED_SCANNING_DISABLED === "true"]
         );
 
         if (

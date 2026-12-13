@@ -25,14 +25,8 @@ export function shareFailure(error: unknown) {
         });
     }
 
-    // TEMPORARY (revert after diagnosis): surface the raw error message so
-    // the browser Network tab shows exactly what failed. Remove before any
-    // real launch — raw pg errors can leak schema/table names.
-    const detail = error instanceof Error ? error.message : String(error);
-
     return shareReply(500, {
         error: "Share operation could not be completed.",
-        detail,
     });
 }
 
