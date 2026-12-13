@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createHash } from "node:crypto";
 
 export const MAX_TEMPLATE_BYTES = 262144;
+export const DOWNLOAD_UI_MARKER = "<!-- DOWNLOAD_UI -->";
 
 export const templateInputSchema = z.object({
     name:z.string().trim().min(1).max(100),
@@ -44,7 +45,11 @@ export function importTemplate(rawInput: unknown) {
         throw new Error("Template exceeds size limit.");
     }
 
-    const html = sanitizeHtml(input.html,{
+    const hadMarker = input.html.includes(DOWNLOAD_UI_MARKER);
+    const preSanitized = hadMarker
+        ? input.html.split(DOWNLOAD_UI_MARKER).join("")
+        : input.html;
+    const cleaned = sanitizeHtml(preSanitized,{
         allowedTags,
 
         allowedAttributes:{
@@ -75,6 +80,7 @@ export function importTemplate(rawInput: unknown) {
         parseStyleAttributes:true,
         nestingLimit:20,
     }).trim();
+    const html = hadMarker ? (cleaned + DOWNLOAD_UI_MARKER) : cleaned;
 
     if (!html || !html.replace(/<[^>]*>/g,"").trim()) {
         throw new Error(
