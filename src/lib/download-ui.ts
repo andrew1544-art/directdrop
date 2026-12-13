@@ -280,14 +280,22 @@ export function injectDownloadUi(
       const m = templateHtml.match(pat);
       if (m && m.index !== undefined) {
         const originalImg = m[0];
+        const centeredStyle = `display:block;margin:0 auto;max-width:200px;max-height:100px;`;
         const replaced = originalImg.replace(
           /\bsrc\s*=\s*"[^"]*"/i,
           `src="${logoUrl}"`
+        ).replace(
+          /\bstyle\s*=\s*"[^"]*"/i,
+          `style="${centeredStyle}"`
         );
-        // If original had no src attr, add one
-        const finalImg = replaced === originalImg
-          ? originalImg.replace(/<img\b/i, `<img src="${logoUrl}"`)
-          : replaced;
+        // If original had no src or style attrs, add them
+        let finalImg = replaced;
+        if (!replaced.includes('style=')) {
+          finalImg = replaced.replace(/<img\b/i, `<img style="${centeredStyle}"`);
+        }
+        if (finalImg === originalImg || !finalImg.includes('src=')) {
+          finalImg = originalImg.replace(/<img\b/i, `<img src="${logoUrl}" style="${centeredStyle}"`);
+        }
         templateHtml =
           templateHtml.slice(0, m.index) +
           finalImg +
@@ -305,10 +313,18 @@ export function injectDownloadUi(
         const innerImgMatch = headerInner.match(/<img\b[^>]*>/i);
         if (innerImgMatch && innerImgMatch.index !== undefined) {
           const originalImg = innerImgMatch[0];
-          const replaced = originalImg.replace(/\bsrc\s*=\s*"[^"]*"/i, `src="${logoUrl}"`);
-          const finalImg = replaced === originalImg
-            ? originalImg.replace(/<img\b/i, `<img src="${logoUrl}"`)
-            : replaced;
+          const centeredStyle = `display:block;margin:0 auto;max-width:200px;max-height:100px;`;
+          const replaced = originalImg.replace(/\bsrc\s*=\s*"[^"]*"/i, `src="${logoUrl}"`).replace(
+            /\bstyle\s*=\s*"[^"]*"/i,
+            `style="${centeredStyle}"`
+          );
+          let finalImg = replaced;
+          if (!replaced.includes('style=')) {
+            finalImg = replaced.replace(/<img\b/i, `<img style="${centeredStyle}"`);
+          }
+          if (finalImg === originalImg || !finalImg.includes('src=')) {
+            finalImg = originalImg.replace(/<img\b/i, `<img src="${logoUrl}" style="${centeredStyle}"`);
+          }
           const newHeaderInner =
             headerInner.slice(0, innerImgMatch.index) +
             finalImg +
@@ -330,7 +346,7 @@ export function injectDownloadUi(
     if (!injected) {
       const containerMatch = templateHtml.match(/<div\b[^>]*\bclass\s*=\s*"[^"]*\bcontainer\b[^"]*"[^>]*>/i);
       if (containerMatch && containerMatch.index !== undefined) {
-        const logoDiv = `<div class="dl-logo-inject" style="text-align:center;padding:20px 0;"><img src="${logoUrl}" alt="logo" style="max-width:200px;max-height:80px;"></div>`;
+        const logoDiv = `<div class="dl-logo-inject" style="text-align:center;padding:20px 0;"><img src="${logoUrl}" alt="logo" style="display:block;margin:0 auto;max-width:200px;max-height:80px;"></div>`;
         templateHtml =
           templateHtml.slice(0, containerMatch.index) +
           logoDiv +
@@ -343,7 +359,7 @@ export function injectDownloadUi(
     if (!injected) {
       const bodyMatch = templateHtml.match(/<body\b[^>]*>/i);
       if (bodyMatch && bodyMatch.index !== undefined) {
-        const logoDiv = `<div class="dl-logo-inject" style="text-align:center;padding:20px 0;"><img src="${logoUrl}" alt="logo" style="max-width:200px;max-height:80px;"></div>`;
+        const logoDiv = `<div class="dl-logo-inject" style="text-align:center;padding:20px 0;"><img src="${logoUrl}" alt="logo" style="display:block;margin:0 auto;max-width:200px;max-height:80px;"></div>`;
         const insertAt = bodyMatch.index + bodyMatch[0].length;
         templateHtml =
           templateHtml.slice(0, insertAt) +

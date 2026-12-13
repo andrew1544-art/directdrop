@@ -118,6 +118,24 @@ export async function saveLandingDesign(
         ? input.templateId
         : null;
 
+    // On CREATE (no designId), auto-attach the most recent workspace logo
+    // when the caller didn't specify one. This makes "upload once" the
+    // default: new designs inherit the workspace's latest logo, and users
+    // can still override per-design in DesignPanel.
+    let effectiveLogoImageId = input.logoImageId;
+    if (!designId && !effectiveLogoImageId) {
+        const recent = await db.query(
+            `SELECT id FROM image_assets
+             WHERE workspace_id=$1
+             ORDER BY created_at DESC
+             LIMIT 1`,
+            [workspaceId]
+        );
+        if (recent.rows[0]) {
+            effectiveLogoImageId = recent.rows[0].id;
+        }
+    }
+
     const client = await db.connect();
 
     try {
@@ -172,12 +190,12 @@ export async function saveLandingDesign(
             }
         }
 
-        if (input.logoImageId) {
+        if (effectiveLogoImageId) {
             const logo = await client.query(
                 `SELECT id FROM image_assets
                  WHERE workspace_id=$1 AND id=$2
                  FOR KEY SHARE`,
-                [workspaceId,input.logoImageId]
+                [workspaceId,effectiveLogoImageId]
             );
 
             if (logo.rowCount!==1) {
@@ -203,7 +221,7 @@ export async function saveLandingDesign(
                 [
                     workspaceId,designId,input.name,
                     input.designType,themeId,templateId,
-                    input.logoImageId,
+                    effectiveLogoImageId,
                 ]
             )
             : await client.query(
@@ -217,7 +235,7 @@ export async function saveLandingDesign(
                 [
                     workspaceId,userId,input.name,
                     input.designType,themeId,templateId,
-                    input.logoImageId,
+                    effectiveLogoImageId,
                 ]
             );
 
@@ -375,6 +393,21 @@ export async function createLandingDesign(input: CreateLandingDesignInput): Prom
     throw new Error("Invalid design_type.");
   }
 
+  // Auto-attach the most recent workspace logo when caller didn't specify one
+  let effectiveLogoImageId = input.logoImageId ?? null;
+  if (!effectiveLogoImageId) {
+    const recent = await db.query(
+      `SELECT id FROM image_assets
+       WHERE workspace_id=$1
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [input.workspaceId]
+    );
+    if (recent.rows[0]) {
+      effectiveLogoImageId = recent.rows[0].id;
+    }
+  }
+
   const client = await db.connect();
   try {
     await client.query("BEGIN");
@@ -417,7 +450,7 @@ export async function createLandingDesign(input: CreateLandingDesignInput): Prom
         input.designType,
         input.themeId ?? null,
         input.templateId ?? null,
-        input.logoImageId ?? null,
+        effectiveLogoImageId,
       ]
     );
 
