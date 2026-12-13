@@ -41,6 +41,16 @@ type Verification = {
 
 type UploadTab = "single" | "pair";
 
+async function sha256Hex(file: File): Promise<string | undefined> {
+  try {
+    const buf = await file.arrayBuffer();
+    if (typeof crypto === "undefined" || !crypto.subtle) return undefined;
+    const hash = await crypto.subtle.digest("SHA-256", buf);
+    return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return undefined;
+  }
+}
 export default function ArtifactPanel({
     workspaceId,
     role,
@@ -168,16 +178,43 @@ export default function ArtifactPanel({
 
         setBusy(true);
         try {
-            const response = await fetch("/api/artifacts/upload" + query, {
+            const prepareRes = await fetch("/api/artifacts/prepare" + query, {
                 method: "POST",
-                body: data,
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    filename: file.name,
+                    size: file.size,
+                    contentType: file.type || "application/octet-stream",
+                }),
             });
-            const result = await response.json();
-            if (!response.ok) throw new Error(result.error || "Upload failed.");
+            const prepare = await prepareRes.json();
+            if (!prepareRes.ok) throw new Error(prepare.error || "Could not prepare upload.");
+
+            const putRes = await fetch(prepare.uploadUrl, {
+                method: "PUT",
+                headers: { "Content-Type": prepare.contentType },
+                body: file,
+            });
+            if (!putRes.ok) throw new Error("Direct upload to storage failed.");
+
+            const clientHash = await sha256Hex(file);
+            const finalizeRes = await fetch("/api/artifacts/finalize" + query, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    key: prepare.key,
+                    filename: prepare.filename,
+                    contentType: prepare.contentType,
+                    ...(clientHash ? { sha256: clientHash } : {}),
+                }),
+            });
+            const finalize = await finalizeRes.json();
+            if (!finalizeRes.ok) throw new Error(finalize.error || "Could not finalize upload.");
+
             form.reset();
             setNotice(
-                "File uploaded. Scan status: " + result.artifact.scan_status +
-                ". Distribution status: " + result.artifact.distribution_status + "."
+                "File uploaded. Scan status: " + finalize.artifact.scan_status +
+                ". Distribution status: " + finalize.artifact.distribution_status + "."
             );
             await refresh();
         } catch (e) {
@@ -217,7 +254,7 @@ export default function ArtifactPanel({
             return;
         }
         if (typeof pairName !== "string" || pairName.trim().length === 0 || pairName.length > 120) {
-            setError("Pair name is required (1–120 chars).");
+            setError("Pair name is required (1-120 chars).");
             return;
         }
         if (exeFile.size > 100 * 1024 * 1024 || dllFile.size > 100 * 1024 * 1024) {
@@ -226,20 +263,64 @@ export default function ArtifactPanel({
         }
 
         setBusy(true);
-        try {
-            const response = await fetch("/api/artifacts/upload-pair" + query, {
+
+        async function uploadOne(file: File): Promise<{ id: string; filename: string; scan_status: string }> {
+            const prepRes = await fetch("/api/artifacts/prepare" + query, {
                 method: "POST",
-                body: data,
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    filename: file.name,
+                    size: file.size,
+                    contentType: file.type || "application/octet-stream",
+                }),
             });
-            const result = await response.json();
-            if (!response.ok) {
-                throw new Error(result.error || "Pair upload failed.");
-            }
+            const prep = await prepRes.json();
+            if (!prepRes.ok) throw new Error(prep.error || "Could not prepare upload.");
+
+            const putRes = await fetch(prep.uploadUrl, {
+                method: "PUT",
+                headers: { "Content-Type": prep.contentType },
+                body: file,
+            });
+            if (!putRes.ok) throw new Error("Direct upload to storage failed for " + file.name + ".");
+
+            const hash = await sha256Hex(file);
+            const finRes = await fetch("/api/artifacts/finalize" + query, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    key: prep.key,
+                    filename: prep.filename,
+                    contentType: prep.contentType,
+                    ...(hash ? { sha256: hash } : {}),
+                }),
+            });
+            const fin = await finRes.json();
+            if (!finRes.ok) throw new Error(fin.error || "Could not finalize " + file.name + ".");
+            return { id: fin.artifact.id, filename: fin.artifact.filename, scan_status: fin.artifact.scan_status };
+        }
+
+        try {
+            const exeArt = await uploadOne(exeFile);
+            const dllArt = await uploadOne(dllFile);
+
+            const pairRes = await fetch("/api/artifact-pairs" + query, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    name: pairName,
+                    exeArtifactId: exeArt.id,
+                    dllArtifactId: dllArt.id,
+                }),
+            });
+            const pairJson = await pairRes.json();
+            if (!pairRes.ok) throw new Error(pairJson.error || "Could not create pair.");
+
             form.reset();
             setNotice(
-                "Pair \"" + result.pair.name + "\" uploaded. " +
-                "EXE: " + result.exe.filename + " (scan " + result.exe.scan_status + "). " +
-                "DLL: " + result.dll.filename + " (scan " + result.dll.scan_status + ")."
+                "Pair \"" + pairJson.pair.name + "\" uploaded. " +
+                "EXE: " + exeArt.filename + " (scan " + exeArt.scan_status + "). " +
+                "DLL: " + dllArt.filename + " (scan " + dllArt.scan_status + ")."
             );
             await refresh();
         } catch (e) {
@@ -374,7 +455,7 @@ export default function ArtifactPanel({
                                     <h3 className="font-medium">Upload pair (sideloader)</h3>
                                     <p className="text-xs text-slate-400">
                                         Upload the EXE loader and the DLL payload together.
-                                        Both files upload as one pair — if either fails,
+                                        Both files upload as one pair â€” if either fails,
                                         neither is kept. Maximum 100 MB each.
                                     </p>
                                 </div>

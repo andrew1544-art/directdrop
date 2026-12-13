@@ -5,6 +5,7 @@ import {
     DeleteObjectCommand,
     HeadObjectCommand,
 } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -30,7 +31,7 @@ const envSchema = z.object({
 
 // DB config is cached for 60s so a dashboard change takes effect without a
 // process restart, but the hot path (uploads/downloads) doesn't hammer the DB.
-// Env config never uses this cache â€” it's cheap and always authoritative.
+// Env config never uses this cache ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â it's cheap and always authoritative.
 const DB_CACHE_TTL_MS = 60_000;
 let cachedDbConfig: { value: ResolvedConfig; expiresAt: number } | null = null;
 
@@ -120,7 +121,7 @@ async function client() {
     return { s3, config };
 }
 
-// â”€â”€ unchanged public helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ unchanged public helpers ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬
 
 export function storageKey(workspaceId: string) {
     const id = uuid.parse(workspaceId);
@@ -140,7 +141,7 @@ export function sha256(data: Uint8Array) {
     return createHash("sha256").update(data).digest("hex");
 }
 
-// â”€â”€ public S3 operations (bodies only changed: await client(), config.bucket) â”€â”€
+// ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ public S3 operations (bodies only changed: await client(), config.bucket) ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬
 
 export async function putPrivateObject(
     workspaceId: string,
@@ -212,6 +213,40 @@ export async function deletePrivateObject(
             Bucket: config.bucket,
             Key: key,
         }));
+    } finally {
+        s3.destroy();
+    }
+}
+/**
+ * Presigned PUT URL for direct browser-to-R2 upload.
+ *
+ * The browser PUTs the file body straight to R2 â€” the Vercel function never
+ * sees the bytes. This is the documented way to upload files on Vercel, where
+ * the serverless body parser (multipart or otherwise) closes mid-stream on
+ * large-ish uploads and surfaces as `aborted` at TLSSocket.socketCloseListener.
+ *
+ * ContentType is bound into the signature, so the browser MUST send the same
+ * Content-Type header on the PUT that we sign here. The pair route returns
+ * matching content types so the UI can pass them through.
+ */
+export async function getPresignedPutUrl(
+    workspaceId: string,
+    key: string,
+    contentType: string,
+    expiresIn = 600
+): Promise<string> {
+    validateKey(workspaceId, key);
+    const { s3, config } = await client();
+    try {
+        return await getSignedUrl(
+            s3,
+            new PutObjectCommand({
+                Bucket: config.bucket,
+                Key: key,
+                ContentType: contentType,
+            }),
+            { expiresIn }
+        );
     } finally {
         s3.destroy();
     }
