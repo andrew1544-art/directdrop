@@ -14,12 +14,14 @@ import {
 type Template = {
     id:string;
     name:string;
-    filename:string;
-    sha256:string;
-    size_bytes:number;
-    sanitized:boolean;
-    status:string;
-    created_at:string;
+    source:"builtin"|"custom";
+    description?:string;
+    filename?:string;
+    sha256?:string;
+    size_bytes?:number;
+    sanitized?:boolean;
+    status?:string;
+    created_at?:string;
 };
 
 type Preview = {
@@ -205,6 +207,46 @@ export default function TemplatePanel({
         }
     }
 
+    async function cloneBuiltin(builtinId:string) {
+        if (!canImport || busy) return;
+
+        setBusy(true);
+        setError("");
+        setNotice("");
+
+        try {
+            const response = await fetch(
+                "/api/templates/clone"+query,
+                {
+                    method:"POST",
+                    headers:{
+                        "Content-Type":"application/json",
+                    },
+                    body:JSON.stringify({ templateId:builtinId }),
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(
+                    result.error || "Could not clone built-in template."
+                );
+            }
+
+            setNotice("Built-in template copied — you can now edit it below.");
+            refresh();
+
+        } catch(error) {
+            setError(
+                error instanceof Error
+                    ? error.message
+                    : "Could not clone built-in template."
+            );
+        } finally {
+            setBusy(false);
+        }
+    }
     async function openPreview(id:string) {
         if (busy) return;
 
@@ -354,7 +396,38 @@ export default function TemplatePanel({
                     <p className="text-sm text-slate-400">
                         No custom templates imported.
                     </p>
-                ) : templates.map(template=>(
+                ) : templates.map(template=>template.source==="builtin" ? (
+                    <article
+                        key={template.id}
+                        className="space-y-3 rounded-xl border border-slate-800 bg-slate-900 p-4"
+                    >
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <h4 className="break-all font-medium">
+                                    {template.name}
+                                </h4>
+                                {template.description && (
+                                    <p className="text-xs text-slate-400">
+                                        {template.description}
+                                    </p>
+                                )}
+                            </div>
+                            <span className="rounded-full border border-slate-600 px-3 py-1 text-xs text-slate-300">
+                                Built-in
+                            </span>
+                        </div>
+
+                        <button
+                            type="button"
+                            disabled={busy || loading || !canImport}
+                            onClick={()=>void cloneBuiltin(template.id)}
+                            className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold disabled:opacity-50"
+                        >
+                            <Upload size={16}/>
+                            Use as starting point
+                        </button>
+                    </article>
+                ) : (
                     <article
                         key={template.id}
                         className="space-y-3 rounded-xl border border-slate-800 p-4"
@@ -383,15 +456,17 @@ export default function TemplatePanel({
                                 : "Supported content retained"}
                         </p>
 
-                        <details className="text-xs text-slate-400">
-                            <summary className="cursor-pointer">
-                                Content SHA-256
-                            </summary>
+                        {template.sha256 && (
+                            <details className="text-xs text-slate-400">
+                                <summary className="cursor-pointer">
+                                    Content SHA-256
+                                </summary>
 
-                            <code className="mt-2 block break-all">
-                                {template.sha256}
-                            </code>
-                        </details>
+                                <code className="mt-2 block break-all">
+                                    {template.sha256}
+                                </code>
+                            </details>
+                        )}
 
                         <button
                             type="button"
@@ -406,7 +481,11 @@ export default function TemplatePanel({
                         <TemplateManagement
                             workspaceId={workspaceId}
                             role={role}
-                            template={template}
+                            template={{
+                                id:template.id,
+                                name:template.name,
+                                filename:template.filename ?? "",
+                            }}
                             disabled={busy || loading}
                             onChanged={message=>{
                                 setPreview(null);
