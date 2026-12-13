@@ -133,7 +133,7 @@ function CreateShareForm({
         setErr("Built-in templates must be copied first. Go to Templates → Use as starting point.");
         return;
       }
-      const designRes = await fetch("/api/landing-designs", {
+      const designRes = await fetch("/api/landing-designs?workspaceId=" + encodeURIComponent(workspaceId), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
