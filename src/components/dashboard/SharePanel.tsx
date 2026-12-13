@@ -124,7 +124,9 @@ function CreateShareForm({
           title, description,
           artifactIds: [resolvedExeId, resolvedDllId],
           downloadMode: downloadMode,
-          themeId: themeId || undefined,
+          // themeId intentionally omitted — picker is unscoped and themes table
+          // may be empty, which trips the (workspace_id, theme_id) composite FK.
+          // TODO: re-enable once themes are seeded per-workspace.
           accessMode: access,
           expiresAt: expiresAt(),
           ...(source === "pair" && pairId ? { pairId } : {}),
