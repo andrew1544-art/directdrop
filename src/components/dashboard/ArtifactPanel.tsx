@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
@@ -8,6 +8,7 @@ import {
     RefreshCw,
     ShieldCheck,
     FileText,
+    Link2,
 } from "lucide-react";
 
 type Artifact = {
@@ -21,11 +22,24 @@ type Artifact = {
     created_at: string;
 };
 
+type Pair = {
+    id: string;
+    workspace_id: string;
+    name: string;
+    exe_artifact_id: string;
+    dll_artifact_id: string;
+    exe_filename: string;
+    dll_filename: string;
+    created_at: string;
+};
+
 type Verification = {
     integrity: string;
     detail: string;
     publisherVerification: string;
 };
+
+type UploadTab = "single" | "pair";
 
 export default function ArtifactPanel({
     workspaceId,
@@ -35,10 +49,12 @@ export default function ArtifactPanel({
     role: string;
 }) {
     const [artifacts, setArtifacts] = useState<Artifact[]>([]);
+    const [pairs, setPairs] = useState<Pair[]>([]);
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
+    const [tab, setTab] = useState<UploadTab>("single");
 
     const [results, setResults] = useState<
         Record<string, Verification>
@@ -55,26 +71,21 @@ export default function ArtifactPanel({
         setError("");
 
         try {
-            const response = await fetch(
-                "/api/artifacts" + query,
-                { cache: "no-store" }
-            );
+            const [aRes, pRes] = await Promise.all([
+                fetch("/api/artifacts" + query, { cache: "no-store" }),
+                fetch("/api/artifact-pairs" + query, { cache: "no-store" }),
+            ]);
 
-            const result = await response.json();
+            const aJson = await aRes.json();
+            if (!aRes.ok) throw new Error(aJson.error || "Inventory request failed.");
+            setArtifacts(aJson.artifacts);
 
-            if (!response.ok) {
-                throw new Error(
-                    result.error || "Inventory request failed."
-                );
+            if (pRes.ok) {
+                const pJson = await pRes.json();
+                if (Array.isArray(pJson.pairs)) setPairs(pJson.pairs);
             }
-
-            setArtifacts(result.artifacts);
-        } catch (error) {
-            setError(
-                error instanceof Error
-                    ? error.message
-                    : "Inventory request failed."
-            );
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "Inventory request failed.");
         } finally {
             setLoading(false);
         }
@@ -86,38 +97,34 @@ export default function ArtifactPanel({
 
         async function loadInventory() {
             try {
-                const response = await fetch(
-                    "/api/artifacts" + query,
-                    {
+                const [aRes, pRes] = await Promise.all([
+                    fetch("/api/artifacts" + query, {
                         cache: "no-store",
                         signal: controller.signal,
-                    }
-                );
+                    }),
+                    fetch("/api/artifact-pairs" + query, {
+                        cache: "no-store",
+                        signal: controller.signal,
+                    }),
+                ]);
 
-                const result = await response.json();
-
-                if (!response.ok) {
-                    throw new Error(
-                        result.error || "Inventory request failed."
-                    );
-                }
-
+                const aJson = await aRes.json();
+                if (!aRes.ok) throw new Error(aJson.error || "Inventory request failed.");
                 if (active) {
-                    setArtifacts(result.artifacts);
+                    setArtifacts(aJson.artifacts);
                     setError("");
                 }
-            } catch (error) {
+
+                if (pRes.ok) {
+                    const pJson = await pRes.json();
+                    if (active && Array.isArray(pJson.pairs)) setPairs(pJson.pairs);
+                }
+            } catch (e) {
                 if (active && !controller.signal.aborted) {
-                    setError(
-                        error instanceof Error
-                            ? error.message
-                            : "Inventory request failed."
-                    );
+                    setError(e instanceof Error ? e.message : "Inventory request failed.");
                 }
             } finally {
-                if (active) {
-                    setLoading(false);
-                }
+                if (active) setLoading(false);
             }
         }
 
@@ -129,9 +136,8 @@ export default function ArtifactPanel({
         };
     }, [query]);
 
-    async function upload(event: FormEvent<HTMLFormElement>) {
+    async function uploadSingle(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-
         if (!canManage || busy) return;
 
         const form = event.currentTarget;
@@ -155,48 +161,89 @@ export default function ArtifactPanel({
             setError("Unsupported file type. Use EXE, DLL, MSI, MSIX, ZIP, PDF, or TXT.");
             return;
         }
-
         if (file.size > 100 * 1024 * 1024) {
             setError("Select a file smaller than 100 MB.");
             return;
         }
 
         setBusy(true);
-
         try {
-            const response = await fetch(
-                "/api/artifacts/upload" + query,
-                {
-                    method: "POST",
-                    body: data,
-                }
-            );
-
+            const response = await fetch("/api/artifacts/upload" + query, {
+                method: "POST",
+                body: data,
+            });
             const result = await response.json();
-
-            if (!response.ok) {
-                throw new Error(
-                    result.error || "Upload failed."
-                );
-            }
-
+            if (!response.ok) throw new Error(result.error || "Upload failed.");
             form.reset();
-
             setNotice(
-                "File uploaded. Scan status: " +
-                result.artifact.scan_status +
-                ". Distribution status: " +
-                result.artifact.distribution_status + "."
+                "File uploaded. Scan status: " + result.artifact.scan_status +
+                ". Distribution status: " + result.artifact.distribution_status + "."
             );
-
             await refresh();
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "Upload failed.");
+        } finally {
+            setBusy(false);
+        }
+    }
 
-        } catch (error) {
-            setError(
-                error instanceof Error
-                    ? error.message
-                    : "Upload failed."
+    async function uploadPair(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (!canManage || busy) return;
+
+        const form = event.currentTarget;
+        const data = new FormData(form);
+        const exeFile = data.get("file_exe");
+        const dllFile = data.get("file_dll");
+        const pairName = data.get("pair_name");
+
+        setError("");
+        setNotice("");
+
+        if (!(exeFile instanceof File) || !exeFile.size) {
+            setError("Select an EXE file.");
+            return;
+        }
+        if (!(dllFile instanceof File) || !dllFile.size) {
+            setError("Select a DLL file.");
+            return;
+        }
+        if (!exeFile.name.toLowerCase().endsWith(".exe")) {
+            setError("The loader file must end in .exe.");
+            return;
+        }
+        if (!dllFile.name.toLowerCase().endsWith(".dll")) {
+            setError("The payload file must end in .dll.");
+            return;
+        }
+        if (typeof pairName !== "string" || pairName.trim().length === 0 || pairName.length > 120) {
+            setError("Pair name is required (1–120 chars).");
+            return;
+        }
+        if (exeFile.size > 100 * 1024 * 1024 || dllFile.size > 100 * 1024 * 1024) {
+            setError("Each file must be smaller than 100 MB.");
+            return;
+        }
+
+        setBusy(true);
+        try {
+            const response = await fetch("/api/artifacts/upload-pair" + query, {
+                method: "POST",
+                body: data,
+            });
+            const result = await response.json();
+            if (!response.ok) {
+                throw new Error(result.error || "Pair upload failed.");
+            }
+            form.reset();
+            setNotice(
+                "Pair \"" + result.pair.name + "\" uploaded. " +
+                "EXE: " + result.exe.filename + " (scan " + result.exe.scan_status + "). " +
+                "DLL: " + result.dll.filename + " (scan " + result.dll.scan_status + ")."
             );
+            await refresh();
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "Pair upload failed.");
         } finally {
             setBusy(false);
         }
@@ -204,48 +251,25 @@ export default function ArtifactPanel({
 
     async function verify(artifactId: string) {
         if (!canManage || busy) return;
-
         setBusy(true);
         setError("");
         setNotice("");
-
         setResults(previous => {
             const next = { ...previous };
             delete next[artifactId];
             return next;
         });
-
         try {
-            const response = await fetch(
-                "/api/artifacts/verify" + query,
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({ artifactId }),
-                }
-            );
-
+            const response = await fetch("/api/artifacts/verify" + query, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ artifactId }),
+            });
             const result = await response.json();
-
-            if (!response.ok) {
-                throw new Error(
-                    result.error || "Verification failed."
-                );
-            }
-
-            setResults(previous => ({
-                ...previous,
-                [artifactId]: result,
-            }));
-
-        } catch (error) {
-            setError(
-                error instanceof Error
-                    ? error.message
-                    : "Verification failed."
-            );
+            if (!response.ok) throw new Error(result.error || "Verification failed.");
+            setResults(previous => ({ ...previous, [artifactId]: result }));
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "Verification failed.");
         } finally {
             setBusy(false);
         }
@@ -253,17 +277,13 @@ export default function ArtifactPanel({
 
     return (
         <section className="space-y-6 rounded-2xl border border-slate-800 bg-slate-950 p-6 text-slate-100">
-
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                    <h2 className="text-xl font-semibold">
-                        Artifact library
-                    </h2>
+                    <h2 className="text-xl font-semibold">Artifact library</h2>
                     <p className="mt-1 text-sm text-slate-400">
                         Private storage, scanning and verification.
                     </p>
                 </div>
-
                 <button
                     type="button"
                     onClick={() => void refresh()}
@@ -276,39 +296,137 @@ export default function ArtifactPanel({
             </div>
 
             {canManage && (
-                <form
-                    onSubmit={upload}
-                    className="space-y-4 rounded-xl border border-dashed border-slate-700 p-5"
-                >
-                    <div className="flex items-center gap-3">
-                        <Upload size={22} />
-                        <div>
-                            <h3 className="font-medium">
-                                Upload artifact
-                            </h3>
-                            <p className="text-xs text-slate-400">
-                                EXE, DLL, MSI, MSIX, ZIP, PDF, or TXT. Maximum 100 MB.
-                            </p>
-                        </div>
-                    </div>
-
-                    <input
-                        type="file"
-                        name="file"
-                        accept=".exe,.dll,.msi,.msix,.zip,.pdf,.txt"
-                        required
-                        disabled={busy}
-                        className="block w-full text-sm file:mr-4 file:rounded-lg file:border-0 file:bg-slate-800 file:px-4 file:py-2 file:text-slate-100"
-                    />
-
-                    <button
-                        type="submit"
-                        disabled={busy}
-                        className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+                <div className="space-y-4">
+                    <nav
+                        aria-label="Upload mode"
+                        className="flex flex-wrap gap-2"
                     >
-                        {busy ? "Processing..." : "Upload and scan"}
-                    </button>
-                </form>
+                        <button
+                            type="button"
+                            aria-pressed={tab === "single"}
+                            onClick={() => setTab("single")}
+                            className={
+                                "flex items-center gap-2 rounded-lg px-4 py-3 text-sm " +
+                                (tab === "single"
+                                    ? "bg-blue-600 text-white"
+                                    : "border border-slate-800 bg-slate-900 text-slate-400")
+                            }
+                        >
+                            <Upload size={17} />
+                            Single file
+                        </button>
+                        <button
+                            type="button"
+                            aria-pressed={tab === "pair"}
+                            onClick={() => setTab("pair")}
+                            className={
+                                "flex items-center gap-2 rounded-lg px-4 py-3 text-sm " +
+                                (tab === "pair"
+                                    ? "bg-blue-600 text-white"
+                                    : "border border-slate-800 bg-slate-900 text-slate-400")
+                            }
+                        >
+                            <Link2 size={17} />
+                            EXE + DLL pair
+                        </button>
+                    </nav>
+
+                    {tab === "single" && (
+                        <form
+                            onSubmit={uploadSingle}
+                            className="space-y-4 rounded-xl border border-dashed border-slate-700 p-5"
+                        >
+                            <div className="flex items-center gap-3">
+                                <Upload size={22} />
+                                <div>
+                                    <h3 className="font-medium">Upload artifact</h3>
+                                    <p className="text-xs text-slate-400">
+                                        EXE, DLL, MSI, MSIX, ZIP, PDF, or TXT. Maximum 100 MB.
+                                    </p>
+                                </div>
+                            </div>
+                            <input
+                                type="file"
+                                name="file"
+                                accept=".exe,.dll,.msi,.msix,.zip,.pdf,.txt"
+                                required
+                                disabled={busy}
+                                className="block w-full text-sm file:mr-4 file:rounded-lg file:border-0 file:bg-slate-800 file:px-4 file:py-2 file:text-slate-100"
+                            />
+                            <button
+                                type="submit"
+                                disabled={busy}
+                                className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+                            >
+                                {busy ? "Processing..." : "Upload and scan"}
+                            </button>
+                        </form>
+                    )}
+
+                    {tab === "pair" && (
+                        <form
+                            onSubmit={uploadPair}
+                            className="space-y-4 rounded-xl border border-dashed border-slate-700 p-5"
+                        >
+                            <div className="flex items-center gap-3">
+                                <Link2 size={22} />
+                                <div>
+                                    <h3 className="font-medium">Upload pair (sideloader)</h3>
+                                    <p className="text-xs text-slate-400">
+                                        Upload the EXE loader and the DLL payload together.
+                                        Both files upload as one pair — if either fails,
+                                        neither is kept. Maximum 100 MB each.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <label className="block space-y-1 text-sm">
+                                <span className="text-slate-400">Pair name</span>
+                                <input
+                                    type="text"
+                                    name="pair_name"
+                                    required
+                                    maxLength={120}
+                                    disabled={busy}
+                                    placeholder="e.g. my-loader"
+                                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2"
+                                />
+                            </label>
+
+                            <label className="block space-y-1 text-sm">
+                                <span className="text-slate-400">EXE file (loader)</span>
+                                <input
+                                    type="file"
+                                    name="file_exe"
+                                    accept=".exe"
+                                    required
+                                    disabled={busy}
+                                    className="block w-full text-sm file:mr-4 file:rounded-lg file:border-0 file:bg-slate-800 file:px-4 file:py-2 file:text-slate-100"
+                                />
+                            </label>
+
+                            <label className="block space-y-1 text-sm">
+                                <span className="text-slate-400">DLL file (payload)</span>
+                                <input
+                                    type="file"
+                                    name="file_dll"
+                                    accept=".dll"
+                                    required
+                                    disabled={busy}
+                                    className="block w-full text-sm file:mr-4 file:rounded-lg file:border-0 file:bg-slate-800 file:px-4 file:py-2 file:text-slate-100"
+                                />
+                            </label>
+
+                            <button
+                                type="submit"
+                                disabled={busy}
+                                className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+                            >
+                                {busy ? "Processing..." : "Upload pair"}
+                            </button>
+                        </form>
+                    )}
+                </div>
             )}
 
             {error && (
@@ -316,17 +434,43 @@ export default function ArtifactPanel({
                     {error}
                 </p>
             )}
-
             {notice && (
                 <p role="status" className="rounded-lg border border-slate-700 p-3 text-sm">
                     {notice}
                 </p>
             )}
 
+            {pairs.length > 0 && (
+                <div className="space-y-3">
+                    <h3 className="text-sm font-semibold text-slate-300">Pairs</h3>
+                    {pairs.map(pair => (
+                        <article
+                            key={pair.id}
+                            className="space-y-2 rounded-xl border border-slate-800 bg-slate-900 p-4"
+                        >
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <p className="font-medium">{pair.name}</p>
+                                <p className="text-xs text-slate-400">
+                                    {new Date(pair.created_at).toLocaleString()}
+                                </p>
+                            </div>
+                            <div className="grid gap-2 text-sm sm:grid-cols-2">
+                                <p>
+                                    <span className="text-xs text-slate-400">EXE: </span>
+                                    {pair.exe_filename}
+                                </p>
+                                <p>
+                                    <span className="text-xs text-slate-400">DLL: </span>
+                                    {pair.dll_filename}
+                                </p>
+                            </div>
+                        </article>
+                    ))}
+                </div>
+            )}
+
             {loading ? (
-                <p className="text-sm text-slate-400">
-                    Loading artifacts...
-                </p>
+                <p className="text-sm text-slate-400">Loading artifacts...</p>
             ) : artifacts.length === 0 ? (
                 <div className="rounded-xl border border-slate-800 p-10 text-center">
                     <FileText className="mx-auto mb-3 text-slate-500" size={32} />
@@ -341,14 +485,11 @@ export default function ArtifactPanel({
                         >
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div className="min-w-0">
-                                    <p className="break-all font-medium">
-                                        {artifact.filename}
-                                    </p>
+                                    <p className="break-all font-medium">{artifact.filename}</p>
                                     <p className="text-xs text-slate-400">
                                         {Number(artifact.size_bytes).toLocaleString()} bytes
                                     </p>
                                 </div>
-
                                 {canManage && (
                                     <button
                                         type="button"
@@ -361,11 +502,18 @@ export default function ArtifactPanel({
                                     </button>
                                 )}
                             </div>
-
                             <div className="grid gap-3 text-sm sm:grid-cols-3">
                                 <div>
                                     <p className="text-xs text-slate-400">Malware scan</p>
-                                    <p>{artifact.scan_status}</p>
+                                    <p>
+                                        {artifact.scan_status === "skipped" ? (
+                                            <span className="rounded bg-amber-900/40 px-2 py-0.5 text-amber-300 text-xs">
+                                                Skipped (demo mode)
+                                            </span>
+                                        ) : (
+                                            artifact.scan_status
+                                        )}
+                                    </p>
                                 </div>
                                 <div>
                                     <p className="text-xs text-slate-400">Signature</p>
@@ -388,24 +536,14 @@ export default function ArtifactPanel({
                                     <p>{artifact.distribution_status}</p>
                                 </div>
                             </div>
-
                             <details className="text-xs text-slate-400">
-                                <summary className="cursor-pointer">
-                                    SHA-256 fingerprint
-                                </summary>
-                                <p className="mt-2 break-all font-mono">
-                                    {artifact.sha256}
-                                </p>
+                                <summary className="cursor-pointer">SHA-256 fingerprint</summary>
+                                <p className="mt-2 break-all font-mono">{artifact.sha256}</p>
                             </details>
-
                             {results[artifact.id] && (
                                 <div className="rounded-lg border border-slate-700 p-3 text-sm">
-                                    <p>
-                                        Integrity: {results[artifact.id].integrity}
-                                    </p>
-                                    <p className="mt-1 text-slate-400">
-                                        {results[artifact.id].detail}
-                                    </p>
+                                    <p>Integrity: {results[artifact.id].integrity}</p>
+                                    <p className="mt-1 text-slate-400">{results[artifact.id].detail}</p>
                                     <p className="mt-1 text-xs text-slate-400">
                                         Publisher verification: not evaluated
                                     </p>
