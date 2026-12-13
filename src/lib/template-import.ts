@@ -13,7 +13,10 @@ export const templateInputSchema = z.object({
 }).strict();
 
 const allowedTags = [
-    "style","a","main","header","footer","section","article",
+    "style","a","img","main","header","footer","section","article",
+    "svg","g","path","circle","rect","line","polyline","polygon","ellipse",
+    "text","tspan","defs","linearGradient","radialGradient","stop","clipPath",
+    "mask","filter","feGaussianBlur","use","symbol","title","desc",
     "aside","div","span",
     "h1","h2","h3","h4","h5","h6",
     "p","strong","em","b","i","small",
@@ -135,17 +138,49 @@ export function importTemplate(rawInput: unknown) {
         (_, css) => "<style>" + sanitizeCss(css) + "</style>"
     );
 
+        // Scrub external <img src> and <use href> — allow only data: URIs.
+    // External images can leak the reader's IP to the template author's server
+    // (tracking pixel) and can break if CORS forbids.
+    workingHtml = workingHtml.replace(
+        /<img\b[^>]*?\ssrc\s*=\s*["'](?!data:)([^"']*)["']/gi,
+        (match, _href) => match.replace(/src\s*=\s*["'][^"']*["']/i, 'src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="')
+    );
+
+    // Also scrub SVG <use href> / xlink:href pointing off-document
+    workingHtml = workingHtml.replace(
+        /<use\b([^>]*?)\s(?:xlink:)?href\s*=\s*["'](?!data:|#)([^"']*)["']/gi,
+        (match, attrs) => `<use${attrs}`
+    );
+
     const preSanitized = workingHtml;
     const cleaned = sanitizeHtml(preSanitized,{
         allowedTags,
 
         allowedAttributes:{
             "*":["style","class","id"],
+            "img":["src","alt","width","height"],
+            "svg":["xmlns","viewBox","width","height","fill","stroke","stroke-width","stroke-linecap","stroke-linejoin","stroke-dasharray","stroke-dashoffset","aria-hidden","role"],
+            "path":["d","fill","stroke","stroke-width","stroke-linecap","stroke-linejoin","stroke-dasharray","stroke-dashoffset","transform"],
+            "circle":["cx","cy","r","fill","stroke","stroke-width"],
+            "rect":["x","y","width","height","rx","ry","fill","stroke","stroke-width"],
+            "line":["x1","x2","y1","y2","stroke","stroke-width","stroke-linecap"],
+            "polyline":["points","fill","stroke","stroke-width","stroke-linejoin","stroke-linecap"],
+            "polygon":["points","fill","stroke","stroke-width"],
+            "ellipse":["cx","cy","rx","ry","fill","stroke","stroke-width"],
+            "text":["x","y","fill","font-size","font-family","text-anchor"],
+            "tspan":["x","y","dx","dy","fill","font-size"],
+            "linearGradient":["id","x1","x2","y1","y2","gradientUnits"],
+            "radialGradient":["id","cx","cy","r","fx","fy","gradientUnits"],
+            "stop":["offset","stop-color","stop-opacity"],
+            "use":["href","xlink:href","x","y","width","height"],
+            "symbol":["id","viewBox"],
         },
 
         allowedStyles,
 
-        allowedSchemes:[],
+        // Only data: URIs allowed, and only on <img>. External http(s):// blocked.
+        // svg xlink:href also needs data: support.
+        allowedSchemes:["data"],
         allowProtocolRelative:false,
 
         disallowedTagsMode:"discard",
@@ -158,7 +193,6 @@ export function importTemplate(rawInput: unknown) {
             "iframe",
             "object",
             "embed",
-            "svg",
             "math",
             "template",
         ],
@@ -178,7 +212,13 @@ export function importTemplate(rawInput: unknown) {
     }).trim();
     const html = hadMarker ? (cleaned + DOWNLOAD_UI_MARKER) : cleaned;
 
-    if (!html || !html.replace(/<[^>]*>/g,"").trim()) {
+    // "Visible content" means any of:
+    //   a) Text content outside tags (the obvious case)
+    //   b) A visible structural tag: <svg>, <img>, headings, paragraphs, anchors
+    // A purely visual template (hero icon + data-URI logo, no prose) is valid.
+    const strippedText = html.replace(/<[^>]*>/g,"").trim();
+    const hasVisualTag = /<(img|svg|h[1-6]|p|a|button|hr|table|ul|ol)\b/i.test(html);
+    if (!html || (!strippedText && !hasVisualTag)) {
         throw new Error(
             "Template contains no supported visible content."
         );
