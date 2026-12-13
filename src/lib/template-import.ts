@@ -74,6 +74,15 @@ const CSS_SAFE_PROPS = new Set([
 ]);
 
 function sanitizeCss(css: string): string {
+    // Strip CSS comments. A comment glued to the start of a declaration
+    // (e.g. /* note */ --primary: #fff) would break the per-declaration
+    // property-name detection below -- the property would be read as
+    // "/* note */ --primary" and fail CSS_SAFE_PROPS. Stripping comments
+    // up front prevents that. Base64 sourcemaps inside /* */ are removed
+    // as a free benefit.
+    // Known limitation: a /* */ sequence inside a CSS string value would
+    // be incorrectly stripped. Astronomically rare in real templates.
+    css = css.replace(/\/\*[\s\S]*?\*\//g, "");
     // Strip @import — external stylesheet load
     css = css.replace(/@import[^;]+;/gi, "");
     // Strip @font-face blocks entirely — external font URLs
