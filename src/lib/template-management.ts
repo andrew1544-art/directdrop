@@ -311,9 +311,29 @@ export async function manageTemplate(
         } else {
             // Delete cascade: landing_designs.template_id has ON DELETE RESTRICT,
             // so any design referencing this template must be removed first or
-            // the template DELETE fails with 23503. shares.landing_design_id is
-            // ON DELETE SET NULL, so those shares survive (rendering as the
-            // built-in shell) instead of being lost.
+            // the template DELETE fails with 23503.
+            //
+            // shares.workspace_landing_design_fkey is a COMPOSITE FK
+            // (workspace_id, landing_design_id) with ON DELETE SET NULL. Postgres
+            // sets ALL FK columns to NULL, including workspace_id -- but
+            // shares.workspace_id is NOT NULL. So the design DELETE fails with
+            // 23502 (not-null violation) before the SET NULL can complete.
+            //
+            // Fix: unlink shares from their designs MANUALLY first (set only
+            // landing_design_id = NULL, keep workspace_id intact), THEN delete
+            // the designs, THEN delete the template. Shares survive with
+            // landing_design_id NULL and render as the built-in shell.
+            await client.query(
+                `UPDATE shares
+                 SET landing_design_id = NULL
+                 WHERE workspace_id = $1
+                   AND landing_design_id IN (
+                     SELECT id FROM landing_designs
+                     WHERE workspace_id = $1 AND template_id = $2
+                   )`,
+                [workspaceId, input.templateId]
+            );
+
             const deletedDesigns = await client.query(
                 `DELETE FROM landing_designs
                  WHERE workspace_id = $1 AND template_id = $2
@@ -329,9 +349,6 @@ export async function manageTemplate(
                 [workspaceId,input.templateId]
             );
 
-            // Attach count so the response can report how many designs were
-            // removed alongside the template. Not used by the current client
-            // but harmless and useful for audit logs.
             (result as unknown as { designsDeleted?: number }).designsDeleted =
                 deletedDesignCount;
         }

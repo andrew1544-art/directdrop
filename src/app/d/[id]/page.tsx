@@ -168,9 +168,31 @@ async function ShareContent({
     });
     const renderedHtml = injectDownloadUi(templateHtml, ui);
 
+    // Isolate the injected template from Next's <body class="flex flex-col">.
+    // The user's template CSS assumes <body> is a ROW flex (justify-content:
+    // center horizontally, align-items: flex-start top-aligns). Next.js
+    // applies "flex flex-col" to <body> globally, which swaps the axes:
+    // justify-content becomes vertical, align-items becomes horizontal
+    // left-align, and the injected div ends up left-aligned on the screen
+    // with its <div class="container"> shrunk to content-width because
+    // align-items: flex-start on the column-body leaves it auto-sized.
+    //
+    // Fix: the wrapper div gets width:100% and establishes a row-flex
+    // context that mimics the user's <body> rules, so the user's
+    // .container { margin: 3rem auto; width: 90% } actually has space to
+    // center within.
     return (
       <>
-        <div dangerouslySetInnerHTML={{ __html: renderedHtml }} />
+        <div
+          style={{
+            width: "100%",
+            minHeight: "100vh",
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "flex-start",
+          }}
+          dangerouslySetInnerHTML={{ __html: renderedHtml }}
+        />
         <DownloadScript mode={downloadMode} />
       </>
     );
