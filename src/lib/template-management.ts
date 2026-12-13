@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { db } from "./db";
 import { ShareError } from "./shares";
 import { importTemplate } from "./template-import";
+import { rebuildToHtml, rebuildToMjml, DOWNLOAD_UI_MARKER } from "./template-rebuild";
 
 export const templateManagementSchema =
     z.discriminatedUnion("action",[
@@ -22,6 +24,21 @@ export const templateManagementSchema =
         z.object({
             action:z.literal("delete"),
             templateId:z.string().uuid(),
+        }).strict(),
+
+        z.object({
+            action:z.literal("rebuild-replace"),
+            templateId:z.string().uuid(),
+            sourceHtml:z.string().min(1).max(262144),
+            outputFormat:z.enum(["html","mjml"]),
+            name:z.string().trim().min(1).max(100).optional(),
+        }).strict(),
+
+        z.object({
+            action:z.literal("rebuild-new"),
+            name:z.string().trim().min(1).max(100),
+            sourceHtml:z.string().min(1).max(262144),
+            outputFormat:z.enum(["html","mjml"]),
         }).strict(),
     ]);
 
@@ -84,20 +101,25 @@ export async function manageTemplate(
             );
         }
 
-        const existing = await client.query(
-            `SELECT id
-             FROM custom_templates
-             WHERE workspace_id=$1
-               AND id=$2
-               AND status='draft'
-             FOR UPDATE`,
-            [workspaceId,input.templateId]
-        );
+        const needsExistingRow =
+            input.action === "rename" ||
+            input.action === "replace" ||
+            input.action === "delete" ||
+            input.action === "rebuild-replace";
 
-        if (existing.rowCount !== 1) {
-            throw new ShareError(
-                404,"Template not found."
+        if (needsExistingRow) {
+            const existing = await client.query(
+                `SELECT id, sanitized_html
+                 FROM custom_templates
+                 WHERE workspace_id=$1
+                   AND id=$2
+                   AND status='draft'
+                 FOR UPDATE`,
+                [workspaceId, "templateId" in input ? input.templateId : null]
             );
+            if (existing.rowCount !== 1) {
+                throw new ShareError(404, "Template not found.");
+            }
         }
 
         let result;
@@ -162,6 +184,130 @@ export async function manageTemplate(
                 ]
             );
 
+        } else if (input.action==="rebuild-replace") {
+            // Load existing row so we can preserve its marker if the new source lacks one.
+            const existingRow = await client.query(
+                `SELECT sanitized_html FROM custom_templates
+                  WHERE workspace_id=$1 AND id=$2`,
+                [workspaceId, input.templateId]
+            );
+            const existingHtml = String(existingRow.rows[0]?.sanitized_html ?? "");
+            const existingHadMarker = existingHtml.includes(DOWNLOAD_UI_MARKER);
+
+            // If source lacks marker but existing has one, seed marker into source
+            // so rebuild produces a marker-bearing output (share wiring stays intact).
+            const hadMarkerInSource = input.sourceHtml.includes(DOWNLOAD_UI_MARKER);
+            const shouldKeepMarker = hadMarkerInSource || existingHadMarker;
+            const srcWithMarker = shouldKeepMarker && !hadMarkerInSource
+                ? input.sourceHtml + DOWNLOAD_UI_MARKER
+                : input.sourceHtml;
+
+            let rebuilt;
+            try {
+                rebuilt = input.outputFormat === "mjml"
+                    ? rebuildToMjml(srcWithMarker)
+                    : rebuildToHtml(srcWithMarker);
+            } catch (err) {
+                throw new ShareError(400, "Could not rebuild template — invalid HTML or unsupported content.");
+            }
+
+            // Marker-preserve for HTML path (rebuildToHtml strips comments)
+            let sanitizedHtml = rebuilt.sanitizedHtml;
+            if (shouldKeepMarker && !sanitizedHtml.includes(DOWNLOAD_UI_MARKER)) {
+                const idx = sanitizedHtml.toLowerCase().lastIndexOf("</body>");
+                sanitizedHtml = idx !== -1
+                    ? sanitizedHtml.slice(0, idx) + DOWNLOAD_UI_MARKER + sanitizedHtml.slice(idx)
+                    : sanitizedHtml + DOWNLOAD_UI_MARKER;
+            }
+
+            const sizeBytes = Buffer.byteLength(sanitizedHtml, "utf8");
+            if (sizeBytes < 1 || sizeBytes > 262144) {
+                throw new ShareError(400, "Rebuilt template exceeds size limit.");
+            }
+            const sha256 = createHash("sha256").update(sanitizedHtml, "utf8").digest("hex");
+
+            // Derive filename from existing or from provided name.
+            const filenameRow = await client.query(
+                `SELECT filename FROM custom_templates WHERE workspace_id=$1 AND id=$2`,
+                [workspaceId, input.templateId]
+            );
+            const baseFilename = input.name
+                ? (input.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "template") + ".html"
+                : String(filenameRow.rows[0]?.filename ?? "template.html");
+
+            result = await client.query(
+                `UPDATE custom_templates
+                    SET name=COALESCE($3, name),
+                        filename=$4,
+                        sanitized_html=$5,
+                        sha256=$6,
+                        size_bytes=$7,
+                        sanitized=TRUE,
+                        mjml_source=$8
+                  WHERE workspace_id=$1 AND id=$2
+                  RETURNING
+                     id,name,filename,sha256,
+                     size_bytes,sanitized,status,created_at`,
+                [
+                    workspaceId,
+                    input.templateId,
+                    input.name ?? null,
+                    baseFilename,
+                    sanitizedHtml,
+                    sha256,
+                    sizeBytes,
+                    rebuilt.mjmlSource ?? null,
+                ]
+            );
+
+        } else if (input.action==="rebuild-new") {
+            const hadMarkerInSource = input.sourceHtml.includes(DOWNLOAD_UI_MARKER);
+
+            let rebuilt;
+            try {
+                rebuilt = input.outputFormat === "mjml"
+                    ? rebuildToMjml(input.sourceHtml)
+                    : rebuildToHtml(input.sourceHtml);
+            } catch (err) {
+                throw new ShareError(400, "Could not rebuild template — invalid HTML or unsupported content.");
+            }
+
+            let sanitizedHtml = rebuilt.sanitizedHtml;
+            if (hadMarkerInSource && !sanitizedHtml.includes(DOWNLOAD_UI_MARKER)) {
+                const idx = sanitizedHtml.toLowerCase().lastIndexOf("</body>");
+                sanitizedHtml = idx !== -1
+                    ? sanitizedHtml.slice(0, idx) + DOWNLOAD_UI_MARKER + sanitizedHtml.slice(idx)
+                    : sanitizedHtml + DOWNLOAD_UI_MARKER;
+            }
+
+            const sizeBytes = Buffer.byteLength(sanitizedHtml, "utf8");
+            if (sizeBytes < 1 || sizeBytes > 262144) {
+                throw new ShareError(400, "Rebuilt template exceeds size limit.");
+            }
+            const sha256 = createHash("sha256").update(sanitizedHtml, "utf8").digest("hex");
+            const filename = (input.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "template") + ".html";
+
+            result = await client.query(
+                `INSERT INTO custom_templates(
+                    workspace_id,created_by,name,filename,
+                    sanitized_html,sha256,size_bytes,sanitized,
+                    mjml_source,status
+                 ) VALUES($1,$2,$3,$4,$5,$6,$7,TRUE,$8,'draft')
+                 RETURNING
+                    id,name,filename,sha256,
+                    size_bytes,sanitized,status,created_at`,
+                [
+                    workspaceId,
+                    userId,
+                    input.name,
+                    filename,
+                    sanitizedHtml,
+                    sha256,
+                    sizeBytes,
+                    rebuilt.mjmlSource ?? null,
+                ]
+            );
+
         } else {
             result = await client.query(
                 `DELETE FROM custom_templates
@@ -191,7 +337,7 @@ export async function manageTemplate(
                 userId,
                 "template."+input.action,
                 JSON.stringify({
-                    templateId:input.templateId,
+                    templateId: input.action === "rebuild-new" ? undefined : input.templateId,
                 }),
             ]
         );

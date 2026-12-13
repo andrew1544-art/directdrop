@@ -7,9 +7,10 @@ import {
     Pencil,
     FileUp,
     Trash2,
+    Wand2,
 } from "lucide-react";
 
-type Action = "rename" | "replace" | "delete";
+type Action = "rename" | "replace" | "delete" | "rebuild";
 
 type Props = {
     workspaceId:string;
@@ -33,6 +34,9 @@ export default function TemplateManagement({
     const [action,setAction] = useState<Action|null>(null);
     const [name,setName] = useState(template.name);
     const [busy,setBusy] = useState(false);
+    const [rebuildFile,setRebuildFile] = useState<File|null>(null);
+    const [rebuildFormat,setRebuildFormat] = useState<"html"|"mjml">("html");
+    const [rebuildMode,setRebuildMode] = useState<"replace"|"new">("replace");
     const [error,setError] = useState("");
 
     const canEdit =
@@ -69,6 +73,69 @@ export default function TemplateManagement({
         }
 
         const form = event.currentTarget;
+
+        if (action==="rebuild") {
+            setError("");
+
+            if (!(rebuildFile instanceof File)) {
+                setError("Choose an HTML file to rebuild.");
+                return;
+            }
+            if (!/\.html?$/i.test(rebuildFile.name) || rebuildFile.size < 1 || rebuildFile.size > 262144) {
+                setError("Choose a valid HTML file up to 256 KB.");
+                return;
+            }
+
+            setBusy(true);
+
+            try {
+                const sourceHtml = await rebuildFile.text();
+                const payload = rebuildMode === "replace"
+                    ? {
+                        action: "rebuild-replace" as const,
+                        templateId: template.id,
+                        sourceHtml,
+                        outputFormat: rebuildFormat,
+                        name: name.trim() || undefined,
+                    }
+                    : {
+                        action: "rebuild-new" as const,
+                        name: name.trim() || `${template.name} (rebuilt)`,
+                        sourceHtml,
+                        outputFormat: rebuildFormat,
+                    };
+
+                const response = await fetch(
+                    "/api/templates/manage?workspaceId="+
+                    encodeURIComponent(workspaceId),
+                    {
+                        method:"POST",
+                        headers:{ "Content-Type":"application/json" },
+                        body:JSON.stringify(payload),
+                    }
+                );
+
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(result.error || "Rebuild failed.");
+                }
+
+                setAction(null);
+                setRebuildFile(null);
+                onChanged(
+                    rebuildMode === "replace"
+                        ? `Rebuilt as ${rebuildFormat.toUpperCase()}.`
+                        : `Created new ${rebuildFormat.toUpperCase()} template.`
+                );
+
+            } catch (err) {
+                setError(err instanceof Error ? err.message : "Rebuild failed.");
+            } finally {
+                setBusy(false);
+            }
+            return;
+        }
 
         const payload:Record<string,string> = {
             action,
@@ -183,6 +250,15 @@ export default function TemplateManagement({
                     <FileUp size={15}/>
                     Replace HTML
                 </button>
+                <button
+                    type="button"
+                    disabled={disabled || busy || action!==null}
+                    onClick={()=>begin("rebuild")}
+                    className="flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-sm disabled:opacity-50"
+                >
+                    <Wand2 size={15}/>
+                    Rebuild
+                </button>
 
                 {canDelete && (
                     <button
@@ -207,7 +283,9 @@ export default function TemplateManagement({
                             ? "Rename template"
                             : action==="replace"
                                 ? "Replace template HTML"
-                                : "Confirm template deletion"}
+                                : action==="rebuild"
+                                    ? "Rebuild template"
+                                    : "Confirm template deletion"}
                     </h5>
 
                     {error && (
@@ -219,7 +297,47 @@ export default function TemplateManagement({
                         </p>
                     )}
 
-                    {action!=="delete" && (
+                    {action==="rebuild" && (
+                        <>
+                            <label className="block space-y-2">
+                                <span className="text-sm">Source HTML file</span>
+                                <input
+                                    type="file"
+                                    accept=".html,.htm"
+                                    required
+                                    disabled={busy}
+                                    onChange={e=>setRebuildFile(e.target.files?.[0] ?? null)}
+                                    className="block w-full rounded-lg border border-slate-700 p-3 text-sm"
+                                />
+                            </label>
+
+                            <fieldset className="space-y-2">
+                                <legend className="text-sm">Output format</legend>
+                                <label className="flex items-center gap-2">
+                                    <input type="radio" name="rfmt" value="html" checked={rebuildFormat==="html"} onChange={()=>setRebuildFormat("html")} disabled={busy}/>
+                                    <span className="text-sm">Sanitized HTML (recommended)</span>
+                                </label>
+                                <label className="flex items-center gap-2">
+                                    <input type="radio" name="rfmt" value="mjml" checked={rebuildFormat==="mjml"} onChange={()=>setRebuildFormat("mjml")} disabled={busy}/>
+                                    <span className="text-sm">MJML (email-safe, editable)</span>
+                                </label>
+                            </fieldset>
+
+                            <fieldset className="space-y-2">
+                                <legend className="text-sm">Where to save</legend>
+                                <label className="flex items-center gap-2">
+                                    <input type="radio" name="rmode" value="replace" checked={rebuildMode==="replace"} onChange={()=>setRebuildMode("replace")} disabled={busy}/>
+                                    <span className="text-sm">Replace this template in place</span>
+                                </label>
+                                <label className="flex items-center gap-2">
+                                    <input type="radio" name="rmode" value="new" checked={rebuildMode==="new"} onChange={()=>setRebuildMode("new")} disabled={busy}/>
+                                    <span className="text-sm">Create as a new template</span>
+                                </label>
+                            </fieldset>
+                        </>
+                    )}
+
+                    {action!=="delete" && action!=="rebuild" && (
                         <label className="block space-y-2">
                             <span className="text-sm">
                                 Updated template name
@@ -289,7 +407,9 @@ export default function TemplateManagement({
                                     ? "Save name"
                                     : action==="replace"
                                         ? "Confirm replacement"
-                                        : "Confirm deletion"}
+                                        : action==="rebuild"
+                                            ? "Rebuild template"
+                                            : "Confirm deletion"}
                         </button>
 
                         <button
