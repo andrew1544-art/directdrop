@@ -235,30 +235,45 @@ export async function manageTemplate(
                 ? (input.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "template") + ".html"
                 : String(filenameRow.rows[0]?.filename ?? "template.html");
 
-            result = await client.query(
-                `UPDATE custom_templates
-                    SET name=COALESCE($3, name),
-                        filename=$4,
-                        sanitized_html=$5,
-                        sha256=$6,
-                        size_bytes=$7,
-                        sanitized=TRUE,
-                        mjml_source=$8
-                  WHERE workspace_id=$1 AND id=$2
-                  RETURNING
-                     id,name,filename,sha256,
-                     size_bytes,sanitized,status,created_at`,
-                [
-                    workspaceId,
-                    input.templateId,
-                    input.name ?? null,
-                    baseFilename,
-                    sanitizedHtml,
-                    sha256,
-                    sizeBytes,
-                    rebuilt.mjmlSource ?? null,
-                ]
-            );
+            try {
+                result = await client.query(
+                    `UPDATE custom_templates
+                        SET name=COALESCE($3, name),
+                            filename=$4,
+                            sanitized_html=$5,
+                            sha256=$6,
+                            size_bytes=$7,
+                            sanitized=TRUE,
+                            mjml_source=$8
+                      WHERE workspace_id=$1 AND id=$2
+                      RETURNING
+                         id,name,filename,sha256,
+                         size_bytes,sanitized,status,created_at`,
+                    [
+                        workspaceId,
+                        input.templateId,
+                        input.name ?? null,
+                        baseFilename,
+                        sanitizedHtml,
+                        sha256,
+                        sizeBytes,
+                        rebuilt.mjmlSource ?? null,
+                    ]
+                );
+            } catch (err) {
+                if (
+                    err &&
+                    typeof err === "object" &&
+                    "code" in err &&
+                    (err as { code: unknown }).code === "23505"
+                ) {
+                    throw new ShareError(
+                        409,
+                        "A template with this name already exists. Choose a different name."
+                    );
+                }
+                throw err;
+            }
 
         } else if (input.action==="rebuild-new") {
             const hadMarkerInSource = input.sourceHtml.includes(DOWNLOAD_UI_MARKER);
@@ -287,26 +302,41 @@ export async function manageTemplate(
             const sha256 = createHash("sha256").update(sanitizedHtml, "utf8").digest("hex");
             const filename = (input.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "template") + ".html";
 
-            result = await client.query(
-                `INSERT INTO custom_templates(
-                    workspace_id,created_by,name,filename,
-                    sanitized_html,sha256,size_bytes,sanitized,
-                    mjml_source,status
-                 ) VALUES($1,$2,$3,$4,$5,$6,$7,TRUE,$8,'draft')
-                 RETURNING
-                    id,name,filename,sha256,
-                    size_bytes,sanitized,status,created_at`,
-                [
-                    workspaceId,
-                    userId,
-                    input.name,
-                    filename,
-                    sanitizedHtml,
-                    sha256,
-                    sizeBytes,
-                    rebuilt.mjmlSource ?? null,
-                ]
-            );
+            try {
+                result = await client.query(
+                    `INSERT INTO custom_templates(
+                        workspace_id,created_by,name,filename,
+                        sanitized_html,sha256,size_bytes,sanitized,
+                        mjml_source,status
+                     ) VALUES($1,$2,$3,$4,$5,$6,$7,TRUE,$8,'draft')
+                     RETURNING
+                        id,name,filename,sha256,
+                        size_bytes,sanitized,status,created_at`,
+                    [
+                        workspaceId,
+                        userId,
+                        input.name,
+                        filename,
+                        sanitizedHtml,
+                        sha256,
+                        sizeBytes,
+                        rebuilt.mjmlSource ?? null,
+                    ]
+                );
+            } catch (err) {
+                if (
+                    err &&
+                    typeof err === "object" &&
+                    "code" in err &&
+                    (err as { code: unknown }).code === "23505"
+                ) {
+                    throw new ShareError(
+                        409,
+                        "A template with this name already exists. Choose a different name."
+                    );
+                }
+                throw err;
+            }
 
         } else {
             // Delete cascade: landing_designs.template_id has ON DELETE RESTRICT,
