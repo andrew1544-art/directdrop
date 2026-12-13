@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 const CSP = [
   "default-src 'self'",
   "img-src 'self' data:",
-  "script-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
   "connect-src 'self'",
   "font-src 'self' data:",
@@ -27,9 +27,9 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        // Public landing page. Scripts are client components now
-        // (src/components/public/DownloadScript.tsx), so CSP can be strict:
-        // no 'unsafe-inline' in script-src.
+        // Public landing page. Next.js emits inline bootstrap scripts that
+        // require 'unsafe-inline' in script-src. TODO: replace with nonce-based
+        // CSP via middleware (see docs/SETUP.md).
         source: "/d/:id*",
         headers: [
           { key: "Content-Security-Policy", value: CSP },
