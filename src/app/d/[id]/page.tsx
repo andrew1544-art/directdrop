@@ -218,7 +218,7 @@ async function ShareContent({
 
       {demoMode && (
         <p style={{ background: "#fef3c7", color: "#78350f", padding: "10px 14px", borderRadius: 8, margin: "0 0 16px", fontSize: 13 }}>
-          Warning: demo instance — uploaded files are not virus-scanned. Do not distribute real files from this page.
+          Warning: demo instance - uploaded files are not virus-scanned. Do not distribute real files from this page.
         </p>
       )}
 
@@ -302,7 +302,7 @@ function LandingSkeleton() {
     <main style={{ background: "#0f172a", minHeight: "100vh", display: "flex",
                    alignItems: "center", justifyContent: "center", padding: 24,
                    fontFamily: "system-ui, sans-serif" }}>
-      <p style={{ color: "#94a3b8" }}>Loading…</p>
+      <p style={{ color: "#94a3b8" }}>Loading...</p>
     </main>
   );
 }

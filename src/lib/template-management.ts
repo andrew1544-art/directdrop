@@ -208,7 +208,7 @@ export async function manageTemplate(
                     ? await rebuildToMjml(srcWithMarker)
                     : rebuildToHtml(srcWithMarker);
             } catch (err) {
-                throw new ShareError(400, "Could not rebuild template — invalid HTML or unsupported content.");
+                throw new ShareError(400, "Could not rebuild template - invalid HTML or unsupported content.");
             }
 
             // Marker-preserve for HTML path (rebuildToHtml strips comments)
@@ -284,7 +284,7 @@ export async function manageTemplate(
                     ? await rebuildToMjml(input.sourceHtml)
                     : rebuildToHtml(input.sourceHtml);
             } catch (err) {
-                throw new ShareError(400, "Could not rebuild template — invalid HTML or unsupported content.");
+                throw new ShareError(400, "Could not rebuild template - invalid HTML or unsupported content.");
             }
 
             let sanitizedHtml = rebuilt.sanitizedHtml;
