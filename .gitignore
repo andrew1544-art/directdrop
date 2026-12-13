@@ -56,3 +56,5 @@ node_modules/
 coverage/
 playwright-report/
 test-results/
+.vercel
+big-test.exe

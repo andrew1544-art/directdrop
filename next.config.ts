@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 const CSP = [
   "default-src 'self'",
   "img-src 'self' data:",
-  "script-src 'self' 'unsafe-inline'",
+  "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "connect-src 'self'",
   "font-src 'self' data:",
@@ -27,9 +27,9 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        // Public landing page. 'unsafe-inline' is required by the existing
-        // two-download script rendered via dangerouslySetInnerHTML in
-        // src/app/d/[id]/page.tsx.
+        // Public landing page. Scripts are client components now
+        // (src/components/public/DownloadScript.tsx), so CSP can be strict:
+        // no 'unsafe-inline' in script-src.
         source: "/d/:id*",
         headers: [
           { key: "Content-Security-Policy", value: CSP },

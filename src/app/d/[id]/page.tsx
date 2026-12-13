@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { getPublicShare, publicShareState, PublicShareError } from "@/lib/public-shares";
 import { allowPublicRequest } from "@/lib/public-rate-limit";
 
+import { DownloadScript, type DownloadMode } from "@/components/public/DownloadScript";
 function pickColors(theme: ReturnType<typeof getPublicShare> extends Promise<infer T>
   ? T extends { theme: infer TH } ? TH : never
   : never) {
@@ -32,8 +33,6 @@ function pickColors(theme: ReturnType<typeof getPublicShare> extends Promise<inf
     accentText: s("accentText", fallback.accentText),
   };
 }
-
-type DownloadMode = "auto-both" | "auto-first" | "buttons";
 
 function resolveMode(raw: unknown): DownloadMode {
   const v = typeof raw === "string" ? raw : "";
@@ -223,50 +222,6 @@ async function ShareContent({
   );
 }
 
-function DownloadScript({ mode }: { mode: DownloadMode }) {
-  const script = `
-    (function(){
-      var mode = ${JSON.stringify(mode)};
-      function trigger(el){
-        if(!el) return;
-        var t=document.createElement('a');
-        t.href=el.href;
-        t.download=el.getAttribute('download')||'';
-        t.style.display='none';
-        document.body.appendChild(t);
-        t.click();
-        t.remove();
-      }
-      if (mode === 'auto-both') {
-        var btn = document.getElementById('dl-btn');
-        var exe = document.getElementById('dl-exe');
-        var dll = document.getElementById('dl-dll');
-        if (!btn || !exe || !dll) return;
-        btn.addEventListener('click', function(){
-          btn.disabled = true;
-          btn.textContent = 'Downloading file 1 of 2...';
-          trigger(exe);
-          setTimeout(function(){
-            btn.textContent = 'Downloading file 2 of 2...';
-            trigger(dll);
-            setTimeout(function(){ btn.textContent = 'Done. Use the links below if a file did not start'; }, 1000);
-          }, 900);
-        });
-      } else if (mode === 'auto-first') {
-        var auto = document.getElementById('dl-exe-auto');
-        var fallback = document.getElementById('dl-exe-fallback');
-        if (auto) {
-          try { trigger(auto); } catch (e) {}
-        }
-        // Reveal fallback after 1.5s in case the browser silently blocked it.
-        setTimeout(function(){
-          if (fallback) fallback.style.display = 'block';
-        }, 1500);
-      }
-    })();
-  `;
-  return <script dangerouslySetInnerHTML={{ __html: script }} />;
-}
 
 function LandingSkeleton() {
   return (
