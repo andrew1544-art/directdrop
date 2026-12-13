@@ -1,5 +1,4 @@
 import * as cheerio from "cheerio";
-import mjml2html from "mjml";
 import sanitizeHtml from "sanitize-html";
 
 export const MAX_TEMPLATE_BYTES = 262144;
@@ -68,7 +67,10 @@ export function rebuildToHtml(sourceHtml: string): RebuildResult {
   return { format: "html", sanitizedHtml };
 }
 
-export function rebuildToMjml(sourceHtml: string): RebuildResult {
+export async function rebuildToMjml(sourceHtml: string): Promise<RebuildResult> {
+  // Lazy import: mjml is externalized in next.config.ts so this resolves to a
+  // real Node require() at runtime, bypassing Turbopack's CJS analysis.
+  const mjml2html = (await import("mjml")).default;
   const $ = cheerio.load(sourceHtml);
   const bodyHtml = $("body").length ? ($("body").html() ?? "") : $.html();
   const $body = cheerio.load(`<div id="__root">${bodyHtml}</div>`);

@@ -205,7 +205,7 @@ export async function manageTemplate(
             let rebuilt;
             try {
                 rebuilt = input.outputFormat === "mjml"
-                    ? rebuildToMjml(srcWithMarker)
+                    ? await rebuildToMjml(srcWithMarker)
                     : rebuildToHtml(srcWithMarker);
             } catch (err) {
                 throw new ShareError(400, "Could not rebuild template — invalid HTML or unsupported content.");
@@ -266,7 +266,7 @@ export async function manageTemplate(
             let rebuilt;
             try {
                 rebuilt = input.outputFormat === "mjml"
-                    ? rebuildToMjml(input.sourceHtml)
+                    ? await rebuildToMjml(input.sourceHtml)
                     : rebuildToHtml(input.sourceHtml);
             } catch (err) {
                 throw new ShareError(400, "Could not rebuild template — invalid HTML or unsupported content.");

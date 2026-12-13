@@ -13,6 +13,10 @@ const CSP = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  // mjml pulls in a fat CJS tree (mjml-cli, mjml-migrate, babel-runtime) with
+  // dynamic require()s that Turbopack cannot bundle. Leave it as a runtime
+  // Node require() — same reason cheerio is external (both server-only).
+  serverExternalPackages: ["mjml", "cheerio"],
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,

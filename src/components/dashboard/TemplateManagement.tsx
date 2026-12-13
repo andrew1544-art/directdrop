@@ -115,10 +115,14 @@ export default function TemplateManagement({
                     }
                 );
 
-                const result = await response.json();
+                let result: any = {};
+                try { result = await response.json(); }
+                catch { /* empty body from server */ }
 
                 if (!response.ok) {
-                    throw new Error(result.error || "Rebuild failed.");
+                    throw new Error(
+                        result.error || `Rebuild failed (HTTP ${response.status}).`
+                    );
                 }
 
                 setAction(null);
