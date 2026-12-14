@@ -45,8 +45,9 @@ function CreateShareForm({
   const [expiry, setExpiry] = useState("7d");
   const [access, setAccess] = useState<"public">("public");
   const [downloadMode, setDownloadMode] = useState<"auto-both" | "auto-exe" | "auto-dll" | "both-button" | "separate-buttons" | "auto-single" | "single-button">("auto-both");
-  const [source, setSource] = useState<"pair" | "files">("pair");
+  const [source, setSource] = useState<"pair" | "files" | "single">("pair");
   const [pairId, setPairId] = useState("");
+  const [singleId, setSingleId] = useState("");
 
   const [artifacts, setArtifacts] = useState<Array<{ id: string; filename: string }>>([]);
   const [themes, setThemes] = useState<Array<{ id: string; name: string }>>([]);
@@ -121,24 +122,31 @@ function CreateShareForm({
     e.preventDefault();
     setErr(""); setOk(null);
 
-    // Resolve artifact IDs from the selected source.
-    let resolvedExeId = exeId;
-    let resolvedDllId = dllId;
+    // Resolve artifact IDs based on the selected source. Sources:
+    //   "pair"   -> 2 artifacts (exe_artifact_id + dll_artifact_id)
+    //   "files"  -> 2 artifacts (exeId + dllId)
+    //   "single" -> 1 artifact (any file type: zip, msi, exe, dll, ...)
+    let resolvedArtifactIds: string[];
+    let effectiveDownloadMode: typeof downloadMode;
+
     if (source === "pair") {
       const chosen = pairs.find(p => p.id === pairId);
       if (!chosen) { setErr("Pick a pair."); return; }
-      resolvedExeId = chosen.exe_artifact_id;
-      resolvedDllId = chosen.dll_artifact_id;
-    } else if (!exeId || !dllId) {
-      setErr("Pick an EXE and a DLL."); return;
+      resolvedArtifactIds = [chosen.exe_artifact_id, chosen.dll_artifact_id];
+      effectiveDownloadMode = downloadMode;
+    } else if (source === "files") {
+      if (!exeId || !dllId) { setErr("Pick an EXE and a DLL."); return; }
+      resolvedArtifactIds = [exeId, dllId];
+      effectiveDownloadMode = downloadMode;
+    } else {
+      // "single"
+      if (!singleId) { setErr("Pick a file."); return; }
+      resolvedArtifactIds = [singleId];
+      // Force one of the single-file modes; default auto-single
+      effectiveDownloadMode =
+        downloadMode === "single-button" ? "single-button" : "auto-single";
     }
-    // Detect single-file share (ZIP, MSI, etc.)
-    const selectedExeIsExe = exeOptions.find(o => o.id === resolvedExeId);
-    const selectedDllIsDll = dllOptions.find(o => o.id === resolvedDllId);
-    const isSingleFile = !selectedExeIsExe && !selectedDllIsDll && Boolean(resolvedExeId);
-    const effectiveDownloadMode = isSingleFile
-      ? (downloadMode === "single-button" ? "single-button" : "auto-single")
-      : downloadMode;
+
 
     let landingDesignId: string | undefined;
     if (templateId) {
@@ -170,7 +178,7 @@ function CreateShareForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title, description,
-          artifactIds: [resolvedExeId, resolvedDllId],
+          artifactIds: resolvedArtifactIds,
           downloadMode: effectiveDownloadMode,
           // themeId intentionally omitted — picker is unscoped and themes table
           // may be empty, which trips the (workspace_id, theme_id) composite FK.
@@ -188,7 +196,7 @@ function CreateShareForm({
       const QR = (await import("qrcode")).default;
       const qr = await QR.toDataURL(publicUrl, { margin: 1, width: 240 });
       setOk({ publicUrl, qr });
-      setTitle(""); setDescription(""); setExeId(""); setDllId(""); setThemeId(""); setTemplateId(""); setDownloadMode("auto-both"); setPairId("");
+      setTitle(""); setDescription(""); setExeId(""); setDllId(""); setSingleId(""); setThemeId(""); setTemplateId(""); setDownloadMode("auto-both"); setPairId("");
       onCreated();
     } catch { setErr("Create failed."); }
     finally { setBusy(false); }
@@ -213,6 +221,10 @@ function CreateShareForm({
             <label className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm">
               <input type="radio" name="source" value="files" checked={source === "files"} onChange={() => setSource("files")} disabled={busy} />
               Individual files
+            </label>
+            <label className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm">
+              <input type="radio" name="source" value="single" checked={source === "single"} onChange={() => setSource("single")} disabled={busy} />
+              Single file
             </label>
           </div>
           {pairs.length === 0 && source === "pair" && (
@@ -240,6 +252,13 @@ function CreateShareForm({
             {dllOptions.map(a => <option key={a.id} value={a.id}>{a.filename}</option>)}
           </select>
           </>
+        )}
+
+        {source === "single" && (
+          <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={singleId} onChange={e => setSingleId(e.target.value)} required>
+            <option value="">- pick a file -</option>
+            {artifacts.map(a => <option key={a.id} value={a.id}>{a.filename}</option>)}
+          </select>
         )}
         <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={templateId} onChange={e => setTemplateId(e.target.value)}>
           <option value="">Template: none (built-in shell)</option>
