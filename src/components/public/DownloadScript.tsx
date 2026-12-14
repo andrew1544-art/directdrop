@@ -115,12 +115,13 @@ export function DownloadScript({ mode }: { mode: DownloadMode }) {
     }
 
     if (mode === "auto-single") {
+      // Fire the invisible auto-trigger. If the browser blocks the download,
+      // the visible "Download the file" button is already there for a manual
+      // click. No need to show a separate fallback div.
       const auto = document.getElementById("dl-single-auto") as HTMLAnchorElement | null;
       if (auto) {
         try { trigger(auto); } catch { /* swallow */ }
       }
-      // Show fallback if browser blocked auto-download
-      window.setTimeout(() => showFallback(), 1500);
       return;
     }
 

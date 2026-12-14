@@ -119,23 +119,13 @@ ${fallbackWrapOpen}
 
     case "auto-single":
       return `
-<p style="margin:0 0 12px;font-size:13px;opacity:0.8">Your download starts automatically. Use the button below if it did not.</p>
+<p style="margin:0 0 12px;font-size:13px;opacity:0.8">Your download starts automatically. If it does not, click below.</p>
 <a id="dl-single-auto" href="${escAttr(exeUrl)}" download style="display:none" aria-hidden="true"></a>
-${primaryAnchor("dl-single-btn", exeUrl, `Download the file`)}
-${fallbackWrapOpen}
-  ${useUser
-    ? `<a href="${escAttr(exeUrl)}" download class="download-btn">${esc(`Download the file (direct)`)}</a>`
-    : `<a href="${escAttr(exeUrl)}" download style="${secondary}">Download the file (direct)</a>`}
-</div>`;
+${primaryAnchor("dl-single-btn", exeUrl, `Download the file`)}`;
 
     case "single-button":
       return `
-${primaryAnchor("dl-single-btn", exeUrl, `Download the file`)}
-${fallbackWrapOpen}
-  ${useUser
-    ? `<a href="${escAttr(exeUrl)}" download class="download-btn">${esc(`Download the file (direct)`)}</a>`
-    : `<a href="${escAttr(exeUrl)}" download style="${secondary}">Download the file (direct)</a>`}
-</div>`;
+${primaryAnchor("dl-single-btn", exeUrl, `Download the file`)}`;
 
     case "separate-buttons":
       return `
