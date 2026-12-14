@@ -1,5 +1,5 @@
 import { ShareError } from "./shares";
-import { deletePrivateObject } from "./quarantine";
+import { deletePrivateObject } from "./storage";
 import { db } from "./db";
 import { z } from "zod";
 
