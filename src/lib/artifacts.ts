@@ -1,3 +1,5 @@
+import { ShareError } from "./shares";
+import { deletePrivateObject } from "./quarantine";
 import { db } from "./db";
 import { z } from "zod";
 
@@ -50,4 +52,98 @@ export async function listArtifacts(
     );
 
     return result.rows;
+}
+
+/**
+ * Delete an artifact and everything that depends on it.
+ *
+ * Cascade order (matches the intent of the user's "delete = remove
+ * the share links too" ask):
+ *   1. Delete R2 object (fail fast if R2 unreachable — do not orphan a
+ *      DB row that points to a missing object)
+ *   2. Delete shares that reference this artifact (their download links
+ *      would be broken otherwise)
+ *   3. Delete share_artifacts rows for this artifact
+ *   4. Delete the artifact row (FK cascade removes any artifact_pairs
+ *      that reference it via exe_artifact_id or dll_artifact_id)
+ *
+ * The caller must own the workspace or be an admin.
+ */
+export async function deleteArtifact(
+    userId: string,
+    workspaceId: string,
+    artifactId: string
+): Promise<{ deletedShares: number }> {
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidRe.test(userId)) throw new ShareError(400, "Invalid user reference.");
+    if (!uuidRe.test(workspaceId)) throw new ShareError(400, "Invalid workspace reference.");
+    if (!uuidRe.test(artifactId)) throw new ShareError(400, "Invalid artifact reference.");
+
+    // Load artifact metadata for R2 cleanup
+    const row = await db.query(
+        `SELECT a.id, a.object_key
+         FROM artifacts a
+         JOIN workspace_members m ON m.workspace_id = a.workspace_id AND m.user_id = $2
+         JOIN users u ON u.id = m.user_id
+         WHERE a.workspace_id = $1 AND a.id = $3
+           AND m.role IN ('owner','admin') AND u.disabled = FALSE
+         LIMIT 1`,
+        [workspaceId, userId, artifactId]
+    );
+    if (row.rowCount !== 1) throw new ShareError(404, "Artifact not found.");
+
+    const objectKey = String(row.rows[0].object_key);
+
+    // Delete R2 object first. If this throws, we abort and leave the DB intact.
+    await deletePrivateObject(workspaceId, objectKey);
+
+    const client = await db.connect();
+    try {
+        await client.query("BEGIN");
+
+        // Delete shares that reference this artifact. Their landing pages
+        // would render without a download link otherwise.
+        const sharesDeleted = await client.query(
+            `DELETE FROM shares
+             WHERE workspace_id = $1
+               AND id IN (
+                 SELECT share_id FROM share_artifacts
+                 WHERE workspace_id = $1 AND artifact_id = $2
+               )
+             RETURNING id`,
+            [workspaceId, artifactId]
+        );
+
+        // Delete the join rows (safe even though the shares are gone —
+        // we want to be explicit about order and count)
+        await client.query(
+            `DELETE FROM share_artifacts
+             WHERE workspace_id = $1 AND artifact_id = $2`,
+            [workspaceId, artifactId]
+        );
+
+        // Delete the artifact. FK cascade removes artifact_pairs rows.
+        await client.query(
+            `DELETE FROM artifacts
+             WHERE workspace_id = $1 AND id = $2`,
+            [workspaceId, artifactId]
+        );
+
+        await client.query(
+            `INSERT INTO audit_events(workspace_id, actor_id, action, outcome, metadata)
+             VALUES($1,$2,'artifact.delete','success',$3::jsonb)`,
+            [workspaceId, userId, JSON.stringify({
+                artifactId,
+                deletedShares: sharesDeleted.rowCount ?? 0,
+            })]
+        );
+
+        await client.query("COMMIT");
+        return { deletedShares: sharesDeleted.rowCount ?? 0 };
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally {
+        client.release();
+    }
 }
