@@ -14,7 +14,7 @@ export interface RenderDownloadUiInput {
    * When true, the emitted markup uses the user's own CSS class names
    * (.download-buttons wrapper, .download-btn anchors) instead of inline
    * #2563eb styling. The user's <style> block must therefore define those
-   * classes — injectDownloadUi computes this by cheerio-checking the
+   * classes â€” injectDownloadUi computes this by cheerio-checking the
    * template before calling renderDownloadUi. When false (default),
    * current inline-style behavior is preserved for templates that don't
    * define their own button design.
@@ -31,7 +31,7 @@ function escAttr(s: string): string {
 
 /**
  * Produces a self-contained HTML fragment matching DownloadScript's DOM contract.
- * Inline styles only — this fragment is injected via dangerouslySetInnerHTML so
+ * Inline styles only â€” this fragment is injected via dangerouslySetInnerHTML so
  * no <style> block is needed.
  */
 export function renderDownloadUi(input: RenderDownloadUiInput): string {
@@ -71,7 +71,7 @@ export function renderDownloadUi(input: RenderDownloadUiInput): string {
       return `
 <a id="dl-exe-auto" href="${escAttr(exeUrl)}" download style="display:none" aria-hidden="true"></a>
 <a id="dl-dll-auto" href="${escAttr(dllUrl)}" download style="display:none" aria-hidden="true"></a>
-<p id="auto-both-text" style="margin:12px 0;font-size:15px;text-align:center;color:inherit">Preparing downloads…</p>
+<p id="auto-both-text" style="margin:12px 0;font-size:15px;text-align:center;color:inherit">Preparing downloadsâ€¦</p>
 <p style="margin:10px 0 0;font-size:12px;text-align:center;opacity:0.8">If your browser asks to allow multiple downloads, click Allow.</p>
 ${fallbackWrapOpen}
   ${primaryAnchor(null, exeUrl, `Download the file (direct)`)}
@@ -117,6 +117,26 @@ ${fallbackWrapOpen}
     : `<a href="${escAttr(dllUrl)}" download style="${secondary}">Download the DLL (direct)</a>`}
 </div>`;
 
+    case "auto-single":
+      return `
+<p style="margin:0 0 12px;font-size:13px;opacity:0.8">Your download starts automatically. Use the button below if it did not.</p>
+<a id="dl-single-auto" href="${escAttr(exeUrl)}" download style="display:none" aria-hidden="true"></a>
+${primaryAnchor("dl-single-btn", exeUrl, `Download the file`)}
+${fallbackWrapOpen}
+  ${useUser
+    ? `<a href="${escAttr(exeUrl)}" download class="download-btn">${esc(`Download the file (direct)`)}</a>`
+    : `<a href="${escAttr(exeUrl)}" download style="${secondary}">Download the file (direct)</a>`}
+</div>`;
+
+    case "single-button":
+      return `
+${primaryAnchor("dl-single-btn", exeUrl, `Download the file`)}
+${fallbackWrapOpen}
+  ${useUser
+    ? `<a href="${escAttr(exeUrl)}" download class="download-btn">${esc(`Download the file (direct)`)}</a>`
+    : `<a href="${escAttr(exeUrl)}" download style="${secondary}">Download the file (direct)</a>`}
+</div>`;
+
     case "separate-buttons":
       return `
 <div style="display:grid;gap:8px;margin-top:4px;">
@@ -130,13 +150,13 @@ ${fallbackWrapOpen}
 
 /**
  * Replace the marker if present, else append just before </body> (fallback
- * appends to end of html — keeps custom templates valid).
+ * appends to end of html â€” keeps custom templates valid).
  */
 /**
  * Locate the region of templateHtml where the download UI should be injected.
  * Returns byte offsets [start, end) of the element's outerHTML, or null.
  *
- * Priority order: explicit markers → common class/id → generic containers.
+ * Priority order: explicit markers â†’ common class/id â†’ generic containers.
  * Fallback (null) means the caller should append.
  */
 export function findActionArea(html: string): { start: number; end: number } | null {
@@ -269,7 +289,7 @@ export function injectDownloadUi(
     const logoUrl = options.logoDataUrl;
     let injected = false;
 
-    // (1) Try known logo selectors — replace the src in place
+    // (1) Try known logo selectors â€” replace the src in place
     const selectorPatterns = [
       /<img\b[^>]*\bclass\s*=\s*"[^"]*\bheader-logo\b[^"]*"[^>]*>/i,
       /<img\b[^>]*\bclass\s*=\s*"[^"]*\blogo\b[^"]*"[^>]*>/i,
@@ -400,7 +420,7 @@ export function injectDownloadUi(
     );
   }
 
-  // Fallback: no action area, no marker → append before </body>
+  // Fallback: no action area, no marker â†’ append before </body>
   const idx = templateHtml.toLowerCase().lastIndexOf("</body>");
   if (idx !== -1) {
     return templateHtml.slice(0, idx) + '<div class="dl-fallback-appended" style="max-width:560px;margin:24px auto;padding:16px;">' + ui + "</div>" + templateHtml.slice(idx);

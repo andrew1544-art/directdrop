@@ -25,8 +25,8 @@ export async function GET(
     const { id } = await params;
     const url = new URL(request.url);
     const which = (url.searchParams.get("file") || "").toLowerCase();
-    if (which !== "exe" && which !== "dll") {
-      return NextResponse.json({ error: "Use ?file=exe or ?file=dll." }, { status: 400 });
+    if (which !== "exe" && which !== "dll" && which !== "single") {
+      return NextResponse.json({ error: "Use ?file=exe, ?file=dll, or ?file=single." }, { status: 400 });
     }
 
     const share = await getPublicShare(id);
@@ -46,7 +46,7 @@ export async function GET(
         { status: 403, headers: { "Cache-Control": "private, no-store" } }
       );
     }
-    const picked = which === "exe" ? share.exe : share.dll;
+    const picked = which === "single" ? share.single : which === "exe" ? share.exe : share.dll;
     if (!picked) {
       return NextResponse.json({ error: `${which} not available for this share.` }, { status: 404 });
     }

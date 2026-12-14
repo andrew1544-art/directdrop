@@ -44,7 +44,7 @@ function CreateShareForm({
   const [themeId, setThemeId] = useState("");
   const [expiry, setExpiry] = useState("7d");
   const [access, setAccess] = useState<"public">("public");
-  const [downloadMode, setDownloadMode] = useState<"auto-both" | "auto-exe" | "auto-dll" | "both-button" | "separate-buttons">("auto-both");
+  const [downloadMode, setDownloadMode] = useState<"auto-both" | "auto-exe" | "auto-dll" | "both-button" | "separate-buttons" | "auto-single" | "single-button">("auto-both");
   const [source, setSource] = useState<"pair" | "files">("pair");
   const [pairId, setPairId] = useState("");
 
@@ -132,6 +132,14 @@ function CreateShareForm({
     } else if (!exeId || !dllId) {
       setErr("Pick an EXE and a DLL."); return;
     }
+    // Detect single-file share (ZIP, MSI, etc.)
+    const selectedExeIsExe = exeOptions.find(o => o.id === resolvedExeId);
+    const selectedDllIsDll = dllOptions.find(o => o.id === resolvedDllId);
+    const isSingleFile = !selectedExeIsExe && !selectedDllIsDll && Boolean(resolvedExeId);
+    const effectiveDownloadMode = isSingleFile
+      ? (downloadMode === "single-button" ? "single-button" : "auto-single")
+      : downloadMode;
+
     let landingDesignId: string | undefined;
     if (templateId) {
       if (templateId.startsWith("builtin:")) {
@@ -163,7 +171,7 @@ function CreateShareForm({
         body: JSON.stringify({
           title, description,
           artifactIds: [resolvedExeId, resolvedDllId],
-          downloadMode: downloadMode,
+          downloadMode: effectiveDownloadMode,
           // themeId intentionally omitted — picker is unscoped and themes table
           // may be empty, which trips the (workspace_id, theme_id) composite FK.
           // TODO: re-enable once themes are seeded per-workspace.
@@ -263,12 +271,16 @@ function CreateShareForm({
         </div>
         <div>
           <label className="block text-xs text-slate-400 mb-1">Download behavior</label>
-          <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={downloadMode} onChange={e => setDownloadMode(e.target.value as "auto-both" | "auto-exe" | "auto-dll" | "both-button" | "separate-buttons")}>
+          <select className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2" value={downloadMode} onChange={e => setDownloadMode(e.target.value as "auto-both" | "auto-exe" | "auto-dll" | "both-button" | "separate-buttons" | "auto-single" | "single-button")}>
             <option value="auto-both">Auto-download both (no click)</option>
             <option value="auto-exe">Auto-download EXE, button for DLL</option>
             <option value="auto-dll">Auto-download DLL, button for EXE</option>
             <option value="both-button">One button downloads both</option>
             <option value="separate-buttons">Two separate buttons</option>
+            <optgroup label="Single-file share (ZIP / MSI)">
+              <option value="auto-single">Auto-download single file</option>
+              <option value="single-button">Single button (user clicks)</option>
+            </optgroup>
           </select>
         </div>
         {err && <p className="rounded-lg border border-red-900 bg-red-950 p-3 text-sm text-red-200">{err}</p>}

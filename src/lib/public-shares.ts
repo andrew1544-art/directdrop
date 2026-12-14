@@ -22,6 +22,7 @@ export type PublicShare = {
   } | null;
   exe: { id: string; filename: string; size_bytes: number } | null;
   dll: { id: string; filename: string; size_bytes: number } | null;
+  single: { id: string; filename: string; size_bytes: number } | null;
   logo_data_url: string | null;
 };
 
@@ -161,6 +162,14 @@ export async function getPublicShare(publicId: string): Promise<PublicShare> {
       : null,
     exe: pickFile(".exe"),
     dll: pickFile(".dll"),
+    single: (() => {
+      const exe = pickFile(".exe");
+      const dll = pickFile(".dll");
+      if (exe || dll) return null;
+      if (artifacts.length !== 1) return null;
+      const a = artifacts[0] as { id: string; filename: string; size_bytes: number };
+      return { id: String(a.id), filename: String(a.filename), size_bytes: Number(a.size_bytes) };
+    })(),
     logo_data_url:
       share.logo_data && share.logo_content_type
         ? `data:${share.logo_content_type};base64,${Buffer.from(share.logo_data).toString("base64")}`

@@ -141,17 +141,23 @@ async function ShareContent({
 
   const exeUrl = `/api/public/shares/${encodeURIComponent(share.public_id)}/download?file=exe`;
   const dllUrl = `/api/public/shares/${encodeURIComponent(share.public_id)}/download?file=dll`;
+  const singleUrl = `/api/public/shares/${encodeURIComponent(share.public_id)}/download?file=single`;
   const exeName = share.exe?.filename ?? "facade.exe";
   const dllName = share.dll?.filename ?? "libcurl.dll";
   const hasExe = Boolean(share.exe);
   const hasDll = Boolean(share.dll);
+  const hasSingle = Boolean(share.single) && !hasExe && !hasDll;
 
   const headline = String((share.landing_config as Record<string, unknown>).headline ?? share.title);
   const subheadline = String((share.landing_config as Record<string, unknown>).subheadline ?? share.description ?? "This package downloads in two files.");
   const buttonText = String((share.landing_config as Record<string, unknown>).buttonText ?? "Download both files");
   const footerText = String((share.landing_config as Record<string, unknown>).footerText ?? "");
   const demoMode = process.env.HOSTED_SCANNING_DISABLED === "true";
-  const downloadMode = resolveMode((share.landing_config as Record<string, unknown>).downloadMode);
+  const rawDownloadMode = resolveMode((share.landing_config as Record<string, unknown>).downloadMode);
+  const downloadMode: DownloadMode =
+    hasSingle
+      ? (rawDownloadMode === "single-button" ? "single-button" : "auto-single")
+      : rawDownloadMode;
 
   // Custom template branch: user-imported HTML + our injected download UI.
   // Falls through to built-in shell if no design or template is set.
@@ -169,7 +175,10 @@ async function ShareContent({
       templateHtml.includes(" download-btn");
     const ui = renderDownloadUi({
       mode: downloadMode,
-      exeUrl, dllUrl, exeName, dllName,
+      exeUrl: hasSingle ? singleUrl : exeUrl,
+      dllUrl,
+      exeName,
+      dllName,
       buttonText,
       useUserClasses: hasUserDownloadBtn,
     });

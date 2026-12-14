@@ -7,7 +7,9 @@ export type DownloadMode =
   | "auto-exe"
   | "auto-dll"
   | "both-button"
-  | "separate-buttons";
+  | "separate-buttons"
+  | "auto-single"
+  | "single-button";
 
 function trigger(el: HTMLAnchorElement | null) {
   if (!el) return;
@@ -110,6 +112,22 @@ export function DownloadScript({ mode }: { mode: DownloadMode }) {
       };
       btn.addEventListener("click", onClick);
       return () => btn.removeEventListener("click", onClick);
+    }
+
+    if (mode === "auto-single") {
+      const auto = document.getElementById("dl-single-auto") as HTMLAnchorElement | null;
+      if (auto) {
+        try { trigger(auto); } catch { /* swallow */ }
+      }
+      // Show fallback if browser blocked auto-download
+      window.setTimeout(() => showFallback(), 1500);
+      return;
+    }
+
+    if (mode === "single-button") {
+      // Button-only: no auto-trigger. The anchor's own `download` attribute
+      // handles the click. Nothing to do here.
+      return;
     }
 
     // separate-buttons: no JS behavior
