@@ -58,3 +58,7 @@ playwright-report/
 test-results/
 .vercel
 big-test.exe
+
+.env.production
+.env.prod
+.env.vercel
