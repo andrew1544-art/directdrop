@@ -101,26 +101,32 @@ export async function deleteArtifact(
     try {
         await client.query("BEGIN");
 
-        // Delete shares that reference this artifact. Their landing pages
-        // would render without a download link otherwise.
-        const sharesDeleted = await client.query(
-            `DELETE FROM shares
-             WHERE workspace_id = $1
-               AND id IN (
-                 SELECT share_id FROM share_artifacts
-                 WHERE workspace_id = $1 AND artifact_id = $2
-               )
-             RETURNING id`,
+        // Order matters: share_artifacts has a plain FK to shares (no
+        // ON DELETE CASCADE), so deleting shares first fails with
+        // 23503 foreign_key_violation. Delete the join rows first,
+        // then the shares they referenced.
+
+        // 1. Capture the share IDs affected, then delete the join rows.
+        const affectedShares = await client.query(
+            `DELETE FROM share_artifacts
+             WHERE workspace_id = $1 AND artifact_id = $2
+             RETURNING share_id`,
             [workspaceId, artifactId]
         );
 
-        // Delete the join rows (safe even though the shares are gone —
-        // we want to be explicit about order and count)
-        await client.query(
-            `DELETE FROM share_artifacts
-             WHERE workspace_id = $1 AND artifact_id = $2`,
-            [workspaceId, artifactId]
-        );
+        const shareIds = affectedShares.rows.map((r: { share_id: string }) => r.share_id);
+
+        // 2. Delete the shares themselves (now safe — no FK references remain)
+        let sharesDeletedCount = 0;
+        if (shareIds.length > 0) {
+            const sharesDeleted = await client.query(
+                `DELETE FROM shares
+                 WHERE workspace_id = $1 AND id = ANY($2::uuid[])
+                 RETURNING id`,
+                [workspaceId, shareIds]
+            );
+            sharesDeletedCount = sharesDeleted.rowCount ?? 0;
+        }
 
         // Delete the artifact. FK cascade removes artifact_pairs rows.
         await client.query(
@@ -134,12 +140,12 @@ export async function deleteArtifact(
              VALUES($1,$2,'artifact.delete','success',$3::jsonb)`,
             [workspaceId, userId, JSON.stringify({
                 artifactId,
-                deletedShares: sharesDeleted.rowCount ?? 0,
+                deletedShares: sharesDeletedCount ?? 0,
             })]
         );
 
         await client.query("COMMIT");
-        return { deletedShares: sharesDeleted.rowCount ?? 0 };
+        return { deletedShares: sharesDeletedCount ?? 0 };
     } catch (error) {
         await client.query("ROLLBACK");
         throw error;
