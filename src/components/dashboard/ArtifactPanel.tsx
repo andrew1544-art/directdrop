@@ -9,6 +9,8 @@ import {
     ShieldCheck,
     FileText,
     Link2,
+    Trash2,
+    X,
 } from "lucide-react";
 
 type Artifact = {
@@ -100,6 +102,44 @@ export default function ArtifactPanel({
             setLoading(false);
         }
     }, [query]);
+
+    const [deleteTarget,setDeleteTarget] = useState<
+      | { kind: "artifact"; id: string; name: string }
+      | { kind: "pair"; id: string; name: string }
+      | null
+    >(null);
+    const [deleting,setDeleting] = useState(false);
+
+    async function confirmDelete() {
+      if (!deleteTarget || deleting) return;
+      setDeleting(true);
+      setError("");
+      try {
+        const path = deleteTarget.kind === "artifact"
+          ? "/api/artifacts/" + encodeURIComponent(deleteTarget.id)
+          : "/api/artifact-pairs/" + encodeURIComponent(deleteTarget.id);
+        const res = await fetch(path + "?workspaceId=" + encodeURIComponent(workspaceId), {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+        });
+        let body: any = {};
+        try { body = await res.json(); } catch { /* empty body */ }
+        if (!res.ok) {
+          throw new Error(body.error || ("Delete failed (HTTP " + res.status + ")"));
+        }
+        setNotice(
+          deleteTarget.kind === "artifact"
+            ? "Artifact deleted." + (body.deletedShares ? " Removed " + body.deletedShares + " share(s)." : "")
+            : "Pair deleted." + (body.deletedShares ? " Removed " + body.deletedShares + " share(s)." : "")
+        );
+        setDeleteTarget(null);
+        refresh();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Delete failed.");
+      } finally {
+        setDeleting(false);
+      }
+    }
 
     useEffect(() => {
         const controller = new AbortController();
@@ -531,9 +571,26 @@ export default function ArtifactPanel({
                         >
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <p className="font-medium">{pair.name}</p>
-                                <p className="text-xs text-slate-400">
-                                    {new Date(pair.created_at).toLocaleString()}
-                                </p>
+                                <div className="flex items-center gap-2">
+                                    <p className="text-xs text-slate-400">
+                                        {new Date(pair.created_at).toLocaleString()}
+                                    </p>
+                                    {canManage && (
+                                        <button
+                                            type="button"
+                                            disabled={busy || deleting}
+                                            onClick={() => setDeleteTarget({
+                                                kind: "pair",
+                                                id: pair.id,
+                                                name: pair.name,
+                                            })}
+                                            className="flex items-center gap-1 rounded-lg border border-red-900 px-2 py-1 text-xs text-red-300 disabled:opacity-50"
+                                        >
+                                            <Trash2 size={14} />
+                                            Delete
+                                        </button>
+                                    )}
+                                </div>
                             </div>
                             <div className="grid gap-2 text-sm sm:grid-cols-2">
                                 <p>
@@ -572,15 +629,30 @@ export default function ArtifactPanel({
                                     </p>
                                 </div>
                                 {canManage && (
-                                    <button
-                                        type="button"
-                                        disabled={busy}
-                                        onClick={() => void verify(artifact.id)}
-                                        className="flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-sm disabled:opacity-50"
-                                    >
-                                        <ShieldCheck size={16} />
-                                        Verify integrity
-                                    </button>
+                                    <div className="flex gap-2">
+                                        <button
+                                            type="button"
+                                            disabled={busy || deleting}
+                                            onClick={() => void verify(artifact.id)}
+                                            className="flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-sm disabled:opacity-50"
+                                        >
+                                            <ShieldCheck size={16} />
+                                            Verify integrity
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={busy || deleting}
+                                            onClick={() => setDeleteTarget({
+                                                kind: "artifact",
+                                                id: artifact.id,
+                                                name: artifact.filename,
+                                            })}
+                                            className="flex items-center gap-2 rounded-lg border border-red-900 px-3 py-2 text-sm text-red-300 disabled:opacity-50"
+                                        >
+                                            <Trash2 size={16} />
+                                            Delete
+                                        </button>
+                                    </div>
                                 )}
                             </div>
                             <div className="grid gap-3 text-sm sm:grid-cols-3">
@@ -634,6 +706,60 @@ export default function ArtifactPanel({
                     ))}
                 </div>
             )}
-        </section>
+        
+            {deleteTarget && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+                    <div className="w-full max-w-md space-y-4 rounded-xl border border-red-900 bg-slate-900 p-6">
+                        <div className="flex items-center justify-between">
+                            <h3 className="font-semibold text-red-300">
+                                Delete {deleteTarget.kind}?
+                            </h3>
+                            <button
+                                type="button"
+                                onClick={() => !deleting && setDeleteTarget(null)}
+                                disabled={deleting}
+                                className="rounded p-1 text-slate-400 hover:bg-slate-800 disabled:opacity-50"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <p className="text-sm text-slate-300 break-all">
+                            {deleteTarget.name}
+                        </p>
+                        <p className="text-xs text-amber-300">This will:</p>
+                        <ul className="text-xs text-amber-300 list-disc list-inside space-y-1">
+                            {deleteTarget.kind === "artifact" && (
+                                <>
+                                    <li>Delete the file from storage</li>
+                                    <li>Delete any shares that reference it</li>
+                                    <li>Delete any pairs that use it</li>
+                                </>
+                            )}
+                            {deleteTarget.kind === "pair" && (
+                                <li>Delete any shares created from this pair</li>
+                            )}
+                            <li>Cannot be undone</li>
+                        </ul>
+                        <div className="flex gap-2 justify-end">
+                            <button
+                                type="button"
+                                onClick={() => setDeleteTarget(null)}
+                                disabled={deleting}
+                                className="rounded-lg border border-slate-700 px-4 py-2 text-sm disabled:opacity-50"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => void confirmDelete()}
+                                disabled={deleting}
+                                className="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                            >
+                                {deleting ? "Deleting..." : "Delete"}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}</section>
     );
 }
