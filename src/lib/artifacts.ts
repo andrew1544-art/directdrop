@@ -102,23 +102,31 @@ export async function deleteArtifact(
         await client.query("BEGIN");
 
         // Order matters: share_artifacts has a plain FK to shares (no
-        // ON DELETE CASCADE), so deleting shares first fails with
-        // 23503 foreign_key_violation. Delete the join rows first,
-        // then the shares they referenced.
+        // ON DELETE CASCADE). A single share may reference MULTIPLE
+        // artifacts, so we cannot just delete the join rows for THIS
+        // artifact — we must clear ALL of each affected share's join
+        // rows before deleting the share itself. Otherwise Postgres
+        // rejects with 23503 foreign_key_violation.
 
-        // 1. Capture the share IDs affected, then delete the join rows.
+        // 1. Capture the share IDs that reference this artifact.
         const affectedShares = await client.query(
-            `DELETE FROM share_artifacts
-             WHERE workspace_id = $1 AND artifact_id = $2
-             RETURNING share_id`,
+            `SELECT share_id FROM share_artifacts
+             WHERE workspace_id = $1 AND artifact_id = $2`,
             [workspaceId, artifactId]
         );
 
         const shareIds = affectedShares.rows.map((r: { share_id: string }) => r.share_id);
 
-        // 2. Delete the shares themselves (now safe — no FK references remain)
+        // 2. Delete ALL share_artifacts rows for those shares (not just
+        //    for this artifact), then delete the shares themselves.
         let sharesDeletedCount = 0;
         if (shareIds.length > 0) {
+            await client.query(
+                `DELETE FROM share_artifacts
+                 WHERE workspace_id = $1 AND share_id = ANY($2::uuid[])`,
+                [workspaceId, shareIds]
+            );
+
             const sharesDeleted = await client.query(
                 `DELETE FROM shares
                  WHERE workspace_id = $1 AND id = ANY($2::uuid[])
